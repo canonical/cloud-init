@@ -705,7 +705,21 @@ def interface_has_own_mac(ifname, strict=False):
         if strict:
             raise ValueError("%s had no addr_assign_type.")
         return True
-    return assign_type in (0, 1, 3)
+    if assign_type in (0, 1, 3):
+        return True
+
+    # The r8152 driver is always treated as having its own mac: it reports a
+    # 'stolen' address when the platform hands it a pass-thru mac (e.g. a dock
+    # on a laptop with MAC passthrough), though it is a real device. See
+    # GH-6110.
+    #
+    # TODO: GH-7240 proposes admitting every physical device (one with a
+    # 'device' link in sysfs) with a stolen mac.  Could be considered for a
+    # future change, if there are other device drivers that behave like this.
+    if device_driver(ifname) == "r8152":
+        return True
+
+    return False
 
 
 def _get_current_rename_info(check_downable=True):
