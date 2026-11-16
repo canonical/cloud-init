@@ -1,3 +1,21 @@
+cloud-init (24.4.1-0ubuntu0~20.04.3+esm3) UNRELEASED; urgency=medium
+
+  * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
+    /run/cloud-init/instance-data.json for non-root users to avoid leaking
+    sensitive values or passwords from this world-readable file.
+    Correct specific issue on OpenStack VMs launched with both config drive
+    and admin-pass which exposed this password via the cloud-init query
+    command.
+    Additional datasources have opaque config keys in meta-data which can
+    contain senstivite data under the 'ds' data key.
+
+    - cherry-pick: redact 'ds' key from /run/cloud-init/instance-data.json
+      for non-root user cloud-init query (CVE-2026-122155)
+    - d/postinst: package upgrade redact sensitive data ds key in
+      /run/cloud-init/instance-data.json
+
+ -- Chad Smith <chad.smith@canonical.com>  Mon, 16 Nov 2026 20:19:38 +0000
+
 cloud-init (24.4.1-0ubuntu0~20.04.3+esm2) focal-security; urgency=medium
 
   * d/p/backport-a97e7466-feat-Fix-import-error-6926: fix libimport.util
