@@ -8,3 +8,4 @@ retain-setuptools.patch
 0001-Revert-fix-support-bond-names-in-network_data.patch
 0001-Revert-fix-DNS-resolution-performance-regression-dur.patch
 retain-arm64-apt-mirrors-revert-archive-ubuntu-com.patch
+cpick-feat-sources-redact-ds-key-from-instance-data.patch
