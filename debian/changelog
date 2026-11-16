@@ -1,4 +1,4 @@
-cloud-init (26.2-0ubuntu1~26.04.3) UNRELEASED; urgency=medium
+cloud-init (26.2-0ubuntu1~26.04.3) resolute; urgency=medium
 
   * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
     /run/cloud-init/instance-data.json for non-root users to avoid leaking
@@ -16,7 +16,7 @@ cloud-init (26.2-0ubuntu1~26.04.3) UNRELEASED; urgency=medium
     - d/postinst: package upgrade redact sensitive data ds key in
       /run/cloud-init/instance-data.json
 
- -- Nicholas Lindsey <nicholas.lindsey@canonical.com>  Mon, 16 Nov 2026 09:34:02 -0500
+ -- Nicholas Lindsey <nicholas.lindsey@canonical.com>  Mon, 16 Nov 2026 10:47:25 -0500
 
 cloud-init (26.2-0ubuntu1~26.04.2) resolute; urgency=medium
 
