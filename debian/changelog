@@ -1,3 +1,21 @@
+cloud-init (26.2-0ubuntu3~26.10.2) UNRELEASED; urgency=medium
+
+  * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
+    /run/cloud-init/instance-data.json for non-root users to avoid leaking
+    sensitive values or passwords from this world-readable file.
+    Correct specific issue on OpenStack VMs launched with both config drive
+    and admin-pass which exposed this password via the cloud-init query
+    command.
+    Additional datasources have opaque config keys in meta-data which can
+    contain senstivite data under the 'ds' data key.
+
+    - cherry-pick: redact 'ds' key from /run/cloud-init/instance-data.json
+      for non-root user cloud-init query (CVE-2026-122155)
+    - d/postinst: package upgrade redact sensitive data ds key in
+      /run/cloud-init/instance-data.json
+
+ -- Nicholas Lindsey <nicholas.lindsey@canonical.com>  Mon, 16 Nov 2026 11:22:56 -0500
+
 cloud-init (26.2-0ubuntu3~26.10.1) stonking; urgency=medium
 
   * cherry-pick 29d50e12: don't blank password when passwd -u emits
