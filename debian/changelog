@@ -1,4 +1,4 @@
-cloud-init (24.4.1-0ubuntu0~20.04.3+esm3) UNRELEASED; urgency=medium
+cloud-init (24.4.1-0ubuntu0~20.04.3+esm3) focal; urgency=medium
 
   * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
     /run/cloud-init/instance-data.json for non-root users to avoid leaking
