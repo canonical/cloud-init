@@ -1,0 +1,175 @@
+From 553b3ee63f42c1b8e9372301847e783e09f5fbed Mon Sep 17 00:00:00 2001
+From: Chad Smith <chad.smith@canonical.com>
+Date: Mon, 7 Dec 2026 12:44:03 -0700
+Subject: [PATCH] feat(sources): redact 'ds' key from instance-data.json for
+ non-root users
+
+The entire datasource-crawled metadata scoped under the 'ds' key may
+contain sensitive content such as security credentials and user-data
+which the cloud exposed only to this instance. Add 'ds' to
+DataSource.sensitive_metadata_keys so the world-readable
+/run/cloud-init/instance-data.json is written with the whole 'ds' key
+redacted for non-root users.
+
+Root users are unaffected: unredacted content remains available in the
+root-only /run/cloud-init/instance-data-sensitive.json (mode 0600) and
+via `sudo cloud-init query`, and jinja template rendering during boot
+continues to source the sensitive file.
+
+Update docs describing instance-data 'ds' visibility
+
+Credit: Kakeru Oi (GH: Martian028)
+Credit: Shogo Fukuoka (GH: mozqnet)
+
+CVE-2026-122155
+
+--- a/cloudinit/sources/__init__.py
++++ b/cloudinit/sources/__init__.py
+@@ -310,9 +310,7 @@ class DataSource(CloudInitPickleMixin, m
+         "user_data",
+         "vendordata",
+         "vendor-data",
+-        # Provide ds/vendor_data to avoid redacting top-level
+-        #  "vendor_data": {enabled: True}
+-        "ds/vendor_data",
++        "ds",
+     )
+ 
+     # True on datasources that may not see hotplugged devices reflected
+--- a/tests/integration_tests/datasources/test_lxd_discovery.py
++++ b/tests/integration_tests/datasources/test_lxd_discovery.py
+@@ -139,7 +139,6 @@ def test_lxd_datasource_discovery(client
+         client.read_from_file("/run/cloud-init/instance-data.json")
+     )
+     v1 = data["v1"]
+-    ds_cfg = data["ds"]
+     assert "lxd" == v1["platform"]
+     assert "LXD socket API v. 1.0 (/dev/lxd/sock)" == v1["subplatform"]
+     ds_cfg = json.loads(client.execute("cloud-init query ds").stdout)
+--- a/tests/unittests/sources/test_init.py
++++ b/tests/unittests/sources/test_init.py
+@@ -369,7 +369,7 @@ class TestDataSource:
+             "base64_encoded_keys": [],
+             "merged_cfg": REDACT_SENSITIVE_VALUE,
+             "merged_system_cfg": REDACT_SENSITIVE_VALUE,
+-            "sensitive_keys": ["merged_cfg", "merged_system_cfg"],
++            "sensitive_keys": ["ds", "merged_cfg", "merged_system_cfg"],
+             "sys_info": sys_info,
+             "v1": {
+                 "_beta_keys": ["subplatform"],
+@@ -397,14 +397,7 @@ class TestDataSource:
+                 "subplatform": "unknown",
+                 "variant": "ubuntu",
+             },
+-            "ds": {
+-                "_doc": EXPERIMENTAL_TEXT,
+-                "meta_data": {
+-                    "availability_zone": "myaz",
+-                    "local-hostname": "test-subclass-hostname",
+-                    "region": "myregion",
+-                },
+-            },
++            "ds": REDACT_SENSITIVE_VALUE,
+         }
+         assert expected == util.load_json(content)
+         file_stat = os.stat(json_file)
+@@ -446,7 +439,7 @@ class TestDataSource:
+                 "user_data",
+                 "vendordata",
+                 "vendor-data",
+-                "ds/vendor_data",
++                "ds",
+             ),
+             datasource.sensitive_metadata_keys,
+         )
+@@ -474,6 +467,7 @@ class TestDataSource:
+             "merged_cfg": REDACT_SENSITIVE_VALUE,
+             "merged_system_cfg": REDACT_SENSITIVE_VALUE,
+             "sensitive_keys": [
++                "ds",
+                 "ds/meta_data/VENDOR-DAta",
+                 "ds/meta_data/some/security-credentials",
+                 "ds/meta_data/someother/nested/userData",
+@@ -507,19 +501,7 @@ class TestDataSource:
+                 "subplatform": "unknown",
+                 "variant": "ubuntu",
+             },
+-            "ds": {
+-                "_doc": EXPERIMENTAL_TEXT,
+-                "meta_data": {
+-                    "VENDOR-DAta": REDACT_SENSITIVE_VALUE,
+-                    "availability_zone": "myaz",
+-                    "local-hostname": "test-subclass-hostname",
+-                    "region": "myregion",
+-                    "some": {"security-credentials": REDACT_SENSITIVE_VALUE},
+-                    "someother": {
+-                        "nested": {"userData": REDACT_SENSITIVE_VALUE}
+-                    },
+-                },
+-            },
++            "ds": REDACT_SENSITIVE_VALUE,
+         }
+         assert expected == redacted
+         file_stat = os.stat(json_file)
+@@ -572,7 +554,7 @@ class TestDataSource:
+                 "user_data",
+                 "vendordata",
+                 "vendor-data",
+-                "ds/vendor_data",
++                "ds",
+             ),
+             datasource.sensitive_metadata_keys,
+         )
+@@ -601,6 +583,7 @@ class TestDataSource:
+                 "datasource": {"_undef": {"key1": False}},
+             },
+             "sensitive_keys": [
++                "ds",
+                 "ds/meta_data/some/security-credentials",
+                 "merged_cfg",
+                 "merged_system_cfg",
+@@ -653,7 +636,7 @@ class TestDataSource:
+         assert expected == util.load_json(content)
+ 
+     def test_get_data_handles_redacted_unserializable_content(self, paths):
+-        """get_data warns unserializable content in INSTANCE_JSON_FILE."""
++        """get_data warns unserializable content in instance data files."""
+         datasource = DataSourceTestSubclassNet(
+             self.sys_cfg,
+             self.distro,
+@@ -661,7 +644,7 @@ class TestDataSource:
+             custom_metadata={"key1": "val1", "key2": {"key2.1": paths}},
+         )
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         content = util.load_text_file(json_file)
+         expected_metadata = {
+             "key1": "val1",
+@@ -687,7 +670,7 @@ class TestDataSource:
+         )
+         datasource.ec2_metadata = UNSET
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         instance_data = util.load_json(util.load_text_file(json_file))
+         assert "ec2_metadata" not in instance_data["ds"]
+         datasource.ec2_metadata = {"ec2stuff": "is good"}
+@@ -753,7 +736,7 @@ class TestDataSource:
+             paths,
+         )
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         instance_data = util.load_json(util.load_text_file(json_file))
+         assert "network_json" not in instance_data["ds"]
+         datasource.network_json = {"network_json": "is good"}
+@@ -802,7 +785,7 @@ class TestDataSource:
+             custom_metadata={"key1": "val1", "key2": {"key2.1": b"\x123"}},
+         )
+         assert datasource.get_data() is True
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         content = util.load_text_file(json_file)
+         instance_json = util.load_json(content)
+         assert_count_equal(
