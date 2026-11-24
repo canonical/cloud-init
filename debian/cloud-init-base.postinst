@@ -165,6 +165,51 @@ process_debconf_setting() {
     return 1
 }
 
+fix_redact_sensitive_instance_data() {
+    local oldver="$1" last_bad_ver="26.2-0ubuntu1~26.04.2" leaks="" sep=""
+    local instance_data_file="/run/cloud-init/instance-data.json"
+    dpkg --compare-versions "$oldver" le-nl "$last_bad_ver" || return 0
+    [ -f "$instance_data_file" ] || return 0
+
+    # Check for any potentially sensitive keys in world-readable instance-data.
+    for sensitive_item in admin_pass user-script operator-script vendor_data password user-defined startup-script; do
+        if grep -q -- "$sensitive_item" "$instance_data_file"; then
+           leaks="$leaks$sep$sensitive_item"
+           sep=", "
+        fi
+    done
+    if [ -n "$leaks" ]; then
+        echo "INFO: This system was impacted by CVE-2026-122155 and the following instance-data was world-readable: ($leaks)"
+
+        if [ -d /etc/update-motd.d ]; then
+            cat > /etc/update-motd.d/93-cve-cloud-init <<EOF
+#!/bin/bash
+echo ============================================================
+echo cloud-init mitigated CVE-2026-122155 during package upgrade.
+echo Run 'sudo cloud-init query ds' to determine if any sensitive
+echo data should be changed for '($leaks)'.
+echo Once evaluated, remove /etc/update-motd.d/93-cve-cloud-init
+echo
+echo Details at https://nvd.nist.gov/vuln/detail/cve-2026-122155.
+echo ============================================================
+EOF
+            chmod 755 /etc/update-motd.d/93-cve-cloud-init
+        fi
+    fi
+    if [ -f /var/lib/cloud/instance/obj.pkl ]; then
+        echo "INFO: Redacting exposed instance-metadata-sensitive fields for non-root users."
+        # Load cached datasource, and rewrite instance-data.json which
+        # redacts any sensitive fields without reboot.
+        if ! python3 -c 'from cloudinit.sources import pkl_load; pkl_load("/var/lib/cloud/instance/obj.pkl").persist_instance_data()'; then
+            echo "INFO: Removed $instance_data_file. It will be recreated with redacted values for non-root users on next boot."
+            rm -f "$instance_data_file"
+        fi
+    else
+        echo "INFO: Removed $instance_data_file. It will be recreated with redacted values for non-root users on next boot."
+        rm -f "$instance_data_file"
+    fi
+}
+
 if [ "$1" = "configure" ]; then
    if process_debconf_setting datasources; then
       datasources="$RET"
@@ -181,6 +226,8 @@ EOF
 
    # if there is generic cloud-config preseed, apply them
    handle_preseed_local_cloud_config
+
+   fix_redact_sensitive_instance_data "$2"
 fi
 
 #DEBHELPER#
