@@ -1,6 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
-import logging
+from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import pytest
@@ -14,8 +14,6 @@ from cloudinit.config.schema import (
 from cloudinit.helpers import Paths
 from tests.unittests.helpers import skipUnlessJsonSchema
 from tests.unittests.util import get_cloud
-
-LOG = logging.getLogger(__name__)
 
 MODPATH = "cloudinit.config.cc_ubuntu_autoinstall."
 
@@ -84,19 +82,19 @@ class TestHandleAutoinstall:
     )
     def test_handle_autoinstall_cfg(
         self,
-        subp,
-        wait_for_snap_seeded,
-        cfg,
-        snap_list,
-        subp_calls,
-        logs,
-        snap_wait_called,
-        caplog,
-        tmpdir,
-    ):
+        subp: mock.MagicMock,
+        wait_for_snap_seeded: mock.MagicMock,
+        cfg: Dict[str, Any],
+        snap_list: str,
+        subp_calls: List[Any],
+        logs: List[str],
+        snap_wait_called: bool,
+        caplog: pytest.LogCaptureFixture,
+        tmpdir: Any,
+    ) -> None:
         subp.return_value = snap_list, ""
         cloud = get_cloud(distro="ubuntu", paths=Paths({"cloud_dir": tmpdir}))
-        cc_ubuntu_autoinstall.handle("name", cfg, cloud, None)
+        cc_ubuntu_autoinstall.handle("name", cfg, cloud, [])
         assert subp_calls == subp.call_args_list
         for log in logs:
             assert log in caplog.text
@@ -119,7 +117,9 @@ class TestAutoInstallSchema:
         ),
     )
     @skipUnlessJsonSchema()
-    def test_schema_validation(self, config, error_msg):
+    def test_schema_validation(
+        self, config: Dict[str, Any], error_msg: Optional[str]
+    ) -> None:
         if error_msg is None:
             validate_cloudconfig_schema(config, get_schema(), strict=True)
         else:
