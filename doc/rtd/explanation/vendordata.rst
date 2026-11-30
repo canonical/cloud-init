@@ -27,6 +27,21 @@ action that could compromise a system. Since users trust you, please take
 care to make sure that any vendor-data is safe, atomic, idempotent and does
 not put your users at risk.
 
+Disabling vendor-data
+=====================
+
+A user can stop ``cloud-init`` from processing vendor-data by providing
+user-data like this:
+
+.. code:: yaml
+
+    #cloud-config
+    vendor_data: {enabled: false}
+
+This only disables the processing of vendor-data; the datasource still
+fetches vendor-data and stores it on the instance. For more examples, see
+:ref:`Control vendor-data use<cce-scripts>`.
+
 Input formats
 =============
 
