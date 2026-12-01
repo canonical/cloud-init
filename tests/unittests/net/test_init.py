@@ -1220,6 +1220,95 @@ class TestEphemeralIPV4Network:
             assert expected_setup_calls == m_subp.call_args_list
         m_subp.assert_has_calls(expected_setup_calls + expected_teardown_calls)
 
+    def test_ephemeral_ipv4_network_onlink_for_offlink_gateway(self, m_subp):
+        """A /32 lease (e.g. EC2 IPv6-only subnet) has an off-link gateway.
+
+        The kernel rejects "via <gw>" with "Nexthop has invalid gateway"
+        unless "onlink" is given. GH-7253.
+        """
+        params = {
+            "interface": "ens5",
+            "ip": "169.254.163.67",
+            "prefix_or_mask": "255.255.255.255",
+            "broadcast": "0.0.0.0",
+            "static_routes": [("169.254.169.253/32", "169.254.0.1")],
+            "interface_addrs_before_dhcp": example_netdev,
+        }
+        expected_setup_call = mock.call(
+            [
+                "ip",
+                "-4",
+                "route",
+                "append",
+                "169.254.169.253/32",
+                "via",
+                "169.254.0.1",
+                "dev",
+                "ens5",
+                "onlink",
+            ],
+        )
+        expected_teardown_calls = [
+            mock.call(
+                [
+                    "ip",
+                    "-4",
+                    "route",
+                    "del",
+                    "169.254.169.253/32",
+                    "via",
+                    "169.254.0.1",
+                    "dev",
+                    "ens5",
+                ],
+            ),
+            mock.call(
+                [
+                    "ip",
+                    "-family",
+                    "inet",
+                    "addr",
+                    "del",
+                    "169.254.163.67/32",
+                    "dev",
+                    "ens5",
+                ],
+            ),
+        ]
+        with EphemeralIPv4Network(MockDistro(), **params):
+            assert expected_setup_call in m_subp.call_args_list
+        # cleanup of the route is still queued, and the address is removed
+        for teardown in expected_teardown_calls:
+            assert teardown in m_subp.call_args_list
+
+    def test_ephemeral_ipv4_network_no_onlink_for_onlink_gateway(self, m_subp):
+        """A gateway inside the interface's prefix keeps the plain command."""
+        params = {
+            "interface": "eth0",
+            "ip": "192.168.2.2",
+            "prefix_or_mask": "255.255.255.0",
+            "broadcast": "192.168.2.255",
+            "static_routes": [("169.254.169.254/32", "192.168.2.1")],
+            "interface_addrs_before_dhcp": example_netdev,
+        }
+        with EphemeralIPv4Network(MockDistro(), **params):
+            assert (
+                mock.call(
+                    [
+                        "ip",
+                        "-4",
+                        "route",
+                        "append",
+                        "169.254.169.254/32",
+                        "via",
+                        "192.168.2.1",
+                        "dev",
+                        "eth0",
+                    ],
+                )
+                in m_subp.call_args_list
+            )
+
 
 class TestEphemeralIPV6Network:
     @mock.patch("cloudinit.net.read_sys_net")

@@ -31,7 +31,9 @@ class NetOps:
         pass
 
     @staticmethod
-    def append_route(interface: str, address: str, gateway: str):
+    def append_route(
+        interface: str, address: str, gateway: str, onlink: bool = False
+    ):
         pass
 
     @staticmethod
