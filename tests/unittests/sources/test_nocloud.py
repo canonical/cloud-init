@@ -268,6 +268,37 @@ class TestNoCloudDataSource:
         assert ret
         assert netconf == dsrc.network_config
 
+    def test_metadata_network_config_jinja_not_rendered(self, paths):
+        # network-config is read as plain YAML; Jinja templates are not
+        # rendered (see doc/rtd/explanation/format/jinja.rst)
+        network_config = textwrap.dedent("""\
+            ## template: jinja
+            version: 2
+            ethernets:
+              eth0:
+                addresses:
+                  - "{{ ds.meta_data.local_ipv4 }}/24"
+            """)
+        populate_dir(
+            os.path.join(paths.seed_dir, "nocloud"),
+            {
+                "user-data": b"ud",
+                "meta-data": "instance-id: IID\nlocal_ipv4: 10.0.0.5\n",
+                "network-config": network_config,
+            },
+        )
+
+        sys_cfg = {"datasource": {"NoCloud": {"fs_label": None}}}
+
+        dsrc = dsNoCloud(sys_cfg=sys_cfg, distro=None, paths=paths)
+        assert dsrc.get_data()
+        assert {
+            "version": 2,
+            "ethernets": {
+                "eth0": {"addresses": ["{{ ds.meta_data.local_ipv4 }}/24"]}
+            },
+        } == dsrc.network_config
+
     def test_metadata_network_config_over_interfaces(self, paths):
         # network-config should override meta-data/network-interfaces
         gateway = "103.225.10.1"
