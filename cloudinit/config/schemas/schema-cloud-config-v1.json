@@ -1388,7 +1388,8 @@
             },
             "chef_license_key": {
               "type": "string",
-              "description": "Chef license key used to download Chef when ``install_type`` is ``omnibus``. Chef requires a license to download its packages; without one, the omnibus install fails. Passed to the install script in the ``CHEF_LICENSE_KEY`` environment variable. See https://www.chef.io/license-generation-free-trial to obtain a license."
+              "pattern": "^\\S+$",
+              "description": "Chef license key used to download Chef. Required when ``install_type`` is ``omnibus``: Chef requires a license to download its packages. Passed to the install script in the ``CHEF_LICENSE_KEY`` environment variable, and redacted from the script's output. See https://www.chef.io/license-generation-free-trial to obtain a license."
             },
             "omnibus_url": {
               "type": "string",

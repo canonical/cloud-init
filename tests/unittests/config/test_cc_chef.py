@@ -123,6 +123,7 @@ class TestInstallChefOmnibus:
     ):
         """The license key reaches the install script only via its env."""
         m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.return_value = ("", "")
         distro = mock.Mock()
         cc_chef.install_chef_from_omnibus(
             distro=distro, license_key="my-license-key"
@@ -137,10 +138,50 @@ class TestInstallChefOmnibus:
             "args": [],
             "basename": "chef-omnibus-install",
             "blob": b"#!/bin/bash",
-            "capture": False,
             "distro": distro,
             "update_env": {"CHEF_LICENSE_KEY": "my-license-key"},
         } == m_subp_blob.call_args_list[0][1]
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_redacts_license_key_in_output(
+        self, m_subp_blob, m_rdurl, capsys
+    ):
+        """The installer's output is written out with the key redacted."""
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.return_value = (
+            "Getting information for chef with license my-license-key\n",
+            "warning: license my-license-key expires soon\n",
+        )
+        cc_chef.install_chef_from_omnibus(
+            distro=mock.Mock(), license_key="my-license-key"
+        )
+        out, err = capsys.readouterr()
+        assert "Getting information for chef with license REDACTED\n" == out
+        assert "warning: license REDACTED expires soon\n" == err
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_redacts_license_key_on_failure(
+        self, m_subp_blob, m_rdurl, capsys
+    ):
+        """A failing installer's output and error don't contain the key."""
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.side_effect = cc_chef.subp.ProcessExecutionError(
+            cmd=["/tmp/chef-omnibus-install"],
+            exit_code=1,
+            stdout="license: my-license-key\n  invalid\n",
+            stderr="403 for license my-license-key\n",
+        )
+        with pytest.raises(cc_chef.subp.ProcessExecutionError) as e:
+            cc_chef.install_chef_from_omnibus(
+                distro=mock.Mock(), license_key="my-license-key"
+            )
+        assert "my-license-key" not in str(e.value)
+        assert 1 == e.value.exit_code
+        out, err = capsys.readouterr()
+        assert "license: REDACTED\n  invalid\n" == out
+        assert "403 for license REDACTED\n" == err
 
     @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
     def test_install_chef_passes_chef_license_key(self, m_install_omnibus):
@@ -154,11 +195,28 @@ class TestInstallChefOmnibus:
             m_install_omnibus.call_args_list[0][1]["license_key"]
         )
 
+    @pytest.mark.parametrize("chef_cfg", [{}, {"chef_license_key": "  "}])
     @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
-    def test_install_chef_without_chef_license_key(self, m_install_omnibus):
-        """Without chef_license_key, no license key is passed."""
-        cc_chef.install_chef(mock.Mock(), {"install_type": "omnibus"})
-        assert m_install_omnibus.call_args_list[0][1]["license_key"] is None
+    def test_install_chef_requires_chef_license_key_for_omnibus(
+        self, m_install_omnibus, chef_cfg
+    ):
+        """Omnibus installs fail early without a chef_license_key."""
+        with pytest.raises(ValueError, match="chef_license_key is required"):
+            cc_chef.install_chef(
+                mock.Mock(), {"install_type": "omnibus", **chef_cfg}
+            )
+        assert not m_install_omnibus.called
+
+    @mock.patch("cloudinit.config.cc_chef.install_chef_from_gems")
+    def test_install_chef_gems_does_not_require_chef_license_key(
+        self, m_install_gems
+    ):
+        """Only omnibus installs require chef_license_key."""
+        cloud = mock.Mock()
+        cc_chef.install_chef(cloud, {"install_type": "gems"})
+        cc_chef.install_chef(cloud, {"install_type": "packages"})
+        assert m_install_gems.called
+        cloud.distro.install_packages.assert_called_once_with(["chef"])
 
 
 @pytest.mark.usefixtures("fake_filesystem")
@@ -480,6 +538,14 @@ class TestBootCMDSchema:
             (
                 {"chef": {"chef_license_key": 1}},
                 "chef.chef_license_key: 1 is not of type 'string'",
+            ),
+            (
+                {"chef": {"chef_license_key": ""}},
+                "chef.chef_license_key: '' does not match",
+            ),
+            (
+                {"chef": {"chef_license_key": "my license key"}},
+                "chef.chef_license_key: 'my license key' does not match",
             ),
             (
                 {"chef": {"omnibus_url": 1}},
