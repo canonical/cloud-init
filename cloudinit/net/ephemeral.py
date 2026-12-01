@@ -3,8 +3,11 @@
 """Module for ephemeral network context managers"""
 
 import contextlib
+import json
 import logging
+import time
 from functools import partial
+from ipaddress import IPv6Address
 from typing import (
     Any,
     Callable,
@@ -18,11 +21,16 @@ from typing import (
 
 import cloudinit.net as net
 import cloudinit.netinfo as netinfo
+from cloudinit import subp
 from cloudinit.net.dhcp import NoDHCPLeaseError, maybe_perform_dhcp_discovery
 from cloudinit.subp import ProcessExecutionError
 from cloudinit.url_helper import UrlError, wait_for_url
 
 LOG = logging.getLogger(__name__)
+
+# Match deletion to the temporary route's identity, including when a different
+# metric already exists for the same destination/device. Prefer normal routes.
+IPV6_METADATA_ROUTE_METRIC = "42760"
 
 
 class EphemeralIPv4Network:
@@ -261,18 +269,25 @@ class EphemeralIPv6Network:
     sufficient for link-local communication.
     """
 
-    def __init__(self, distro, interface):
+    def __init__(
+        self, distro, interface, metadata_route: Optional[str] = None
+    ):
         """Setup context manager and validate call signature.
 
         @param interface: Name of the network interface to bring up.
-        @param ip: IP address to assign to the interface.
-        @param prefix: IPv6 uses prefixes, not netmasks
+        @param metadata_route: Optional on-link IPv6 metadata host route.
         """
         if not interface:
             raise ValueError("Cannot init network on {0}".format(interface))
 
         self.interface = interface
         self.distro = distro
+        self.metadata_route = (
+            str(IPv6Address(metadata_route)) + "/128"
+            if metadata_route is not None
+            else None
+        )
+        self._route_added = False
 
     def __enter__(self):
         """linux kernel does autoconfiguration even when autoconf=0
@@ -281,9 +296,93 @@ class EphemeralIPv6Network:
         """
         if net.read_sys_net(self.interface, "operstate") != "up":
             self.distro.net_ops.link_up(self.interface)
+        if self.metadata_route:
+            self._wait_for_link_local()
+            # Oracle IMDS is on-link even when initrd networking left no RA
+            # consumer. Never replace an existing route.
+            try:
+                subp.subp(
+                    [
+                        "ip",
+                        "-6",
+                        "route",
+                        "add",
+                        self.metadata_route,
+                        "dev",
+                        self.interface,
+                        "metric",
+                        IPV6_METADATA_ROUTE_METRIC,
+                        "proto",
+                        "static",
+                    ]
+                )
+            except ProcessExecutionError as error:
+                if "File exists" not in str(error.stderr):
+                    raise
+            else:
+                self._route_added = True
+
+    def _wait_for_link_local(self):
+        """Wait for a usable link-local source address."""
+        for _ in range(30):
+            output, _err = subp.subp(
+                [
+                    "ip",
+                    "-j",
+                    "-6",
+                    "address",
+                    "show",
+                    "dev",
+                    self.interface,
+                    "scope",
+                    "link",
+                ]
+            )
+            for interface in json.loads(output):
+                for address in interface.get("addr_info", []):
+                    flags = address.get("flags", [])
+                    if (
+                        address.get("local")
+                        and not address.get("tentative")
+                        and not address.get("dadfailed")
+                        and "tentative" not in flags
+                        and "dadfailed" not in flags
+                    ):
+                        return
+            time.sleep(0.1)
+        raise ProcessExecutionError(
+            stderr="IPv6 link-local address did not become ready within 3s"
+        )
 
     def __exit__(self, *_args):
-        """No need to set the link to down state"""
+        """Remove only our route; preserve link state and other routes."""
+        self.cleanup_metadata_route()
+
+    def cleanup_metadata_route(self):
+        """Discard an owned speculative route once IPv4 is available."""
+        if self._route_added:
+            try:
+                subp.subp(
+                    [
+                        "ip",
+                        "-6",
+                        "route",
+                        "del",
+                        self.metadata_route,
+                        "dev",
+                        self.interface,
+                        "metric",
+                        IPV6_METADATA_ROUTE_METRIC,
+                        "proto",
+                        "static",
+                    ]
+                )
+            except ProcessExecutionError as error:
+                # Another network owner may have removed/replaced our exact
+                # route already. Do not delete its replacement or fail boot.
+                if "No such process" not in str(error.stderr):
+                    raise
+            self._route_added = False
 
 
 class EphemeralDHCPv4:
@@ -419,6 +518,8 @@ class EphemeralIPNetwork:
         ipv6: bool = False,
         ipv4: bool = True,
         connectivity_urls_data: Optional[List[Dict[str, Any]]] = None,
+        ipv6_metadata_route: Optional[str] = None,
+        ipv6_connectivity_timeout: Optional[float] = None,
     ):
         """
         Args:
@@ -430,6 +531,9 @@ class EphemeralIPNetwork:
                 check before attempting to bring up ephemeral networks. If
                 connectivity can be established to any of the urls, then the
                 ephemeral network setup is skipped.
+            ipv6_metadata_route: Optional known on-link IPv6 metadata address.
+            ipv6_connectivity_timeout: Limit only the speculative post-link
+                connectivity probe, retaining normal metadata retry budgets.
         """
         self.interface = interface
         self.ipv4 = ipv4
@@ -438,13 +542,16 @@ class EphemeralIPNetwork:
         self.state_msg: str = ""
         self.distro = distro
         self.connectivity_urls_data = connectivity_urls_data or []
+        self.ipv6_metadata_route = ipv6_metadata_route
+        self.ipv6_connectivity_timeout = ipv6_connectivity_timeout
+        self._ipv6_network: Optional[EphemeralIPv6Network] = None
 
     def __enter__(self):
         if not self.ipv4 and not self.ipv6:
             # no ephemeral network requested, but this object still needs to
             # function as a context manager
             return self
-        exceptions = []
+        exceptions: List[Exception] = []
         ephemeral_obtained = False
 
         # short-circuit if we already have connectivity to IMDS
@@ -462,7 +569,7 @@ class EphemeralIPNetwork:
 
         # Link-up can make IPv6 metadata immediately reachable without DHCP.
         # Preserve legacy order without a metadata connectivity check.
-        families = (
+        families: Tuple[Literal["ipv4", "ipv6"], Literal["ipv4", "ipv6"]] = (
             ("ipv6", "ipv4")
             if self.connectivity_urls_data and self.ipv6
             else ("ipv4", "ipv6")
@@ -479,12 +586,36 @@ class EphemeralIPNetwork:
                     exceptions.insert(0, exception)
                 else:
                     exceptions.append(exception)
+            if (
+                family == "ipv4"
+                and obtained
+                and self.ipv6_metadata_route
+                and self._ipv6_network is not None
+            ):
+                # The speculative IPv6 probe failed. Keeping its on-link route
+                # would make Oracle's later IPv6-first read wait for NDP again.
+                # Keep it if IPv4 fails, so IPv6 metadata can still recover.
+                try:
+                    self._ipv6_network.cleanup_metadata_route()
+                except BaseException:
+                    self.stack.close()
+                    raise
             if family == "ipv6":
                 ipv6_ephemeral_obtained = obtained
                 if obtained and self.ipv4 and self.connectivity_urls_data:
-                    if imds_url := _check_connectivity_to_imds(
-                        self.connectivity_urls_data
-                    ):
+                    probe_urls = self.connectivity_urls_data
+                    if self.ipv6_connectivity_timeout is not None:
+                        probe_urls = [
+                            {
+                                **url,
+                                "timeout": min(
+                                    url.get("timeout") or 5,
+                                    self.ipv6_connectivity_timeout,
+                                ),
+                            }
+                            for url in probe_urls
+                        ]
+                    if imds_url := _check_connectivity_to_imds(probe_urls):
                         LOG.debug(
                             "Metadata reachable at %s after IPv6 link setup; "
                             "skipping IPv4 DHCP.",
@@ -533,12 +664,13 @@ class EphemeralIPNetwork:
                     )
                 )
             elif ip_version == "ipv6":
-                self.stack.enter_context(
-                    EphemeralIPv6Network(
-                        self.distro,
-                        self.interface,
-                    )
+                kwargs = {}
+                if self.ipv6_metadata_route is not None:
+                    kwargs["metadata_route"] = self.ipv6_metadata_route
+                self._ipv6_network = EphemeralIPv6Network(
+                    self.distro, self.interface, **kwargs
                 )
+                self.stack.enter_context(self._ipv6_network)
             else:
                 raise ValueError(f"Unsupported IP version: {ip_version}")
 
