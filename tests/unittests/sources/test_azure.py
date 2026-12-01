@@ -103,7 +103,7 @@ def mock_chassis_asset_tag():
     with mock.patch.object(
         identity.ChassisAssetTag,
         "query_system",
-        return_value=identity.ChassisAssetTag.AZURE_CLOUD.value,
+        return_value=identity.ChassisAssetTag.AZURE_CLOUD,
     ) as m:
         yield m
 
@@ -1146,6 +1146,22 @@ class TestNetworkConfig:
         azure_ds.ds_cfg["apply_network_config"] = False
         azure_ds._metadata_imds = NETWORK_METADATA
         mock_generate_fallback_config.return_value = self.fallback_config
+
+        assert azure_ds.network_config == self.fallback_config
+
+    def test_network_config_regenerated_after_clear_cached_attrs(
+        self, azure_ds, mock_generate_fallback_config
+    ):
+        """network_config is regenerated after the cache is invalidated.
+
+        DataSource.update_metadata_if_supported resets _network_config
+        to None via clear_cached_attrs when handling EventType.BOOT for
+        datasources which support network updates on each boot.
+        """
+        mock_generate_fallback_config.return_value = self.fallback_config
+        azure_ds._dirty_cache = True
+        azure_ds.clear_cached_attrs((("_network_config", None),))
+        assert azure_ds._network_config is None
 
         assert azure_ds.network_config == self.fallback_config
 
@@ -3688,7 +3704,7 @@ class TestIsPlatformViable:
     @pytest.mark.parametrize(
         "tag",
         [
-            identity.ChassisAssetTag.AZURE_CLOUD.value,
+            identity.ChassisAssetTag.AZURE_CLOUD,
         ],
     )
     def test_true_on_azure_chassis(
@@ -3696,18 +3712,18 @@ class TestIsPlatformViable:
     ):
         mock_chassis_asset_tag.return_value = tag
 
-        assert dsaz.DataSourceAzure.ds_detect(None) is True
+        assert azure_ds.ds_detect() is True
 
     def test_true_on_azure_ovf_env_in_seed_dir(
-        self, azure_ds, mock_chassis_asset_tag, tmpdir
+        self, azure_ds, mock_chassis_asset_tag
     ):
-        mock_chassis_asset_tag.return_value = "notazure"
+        mock_chassis_asset_tag.return_value = None
 
         seed_path = Path(azure_ds.seed_dir, "ovf-env.xml")
         seed_path.parent.mkdir(exist_ok=True, parents=True)
         seed_path.write_text("")
 
-        assert dsaz.DataSourceAzure.ds_detect(seed_path.parent) is True
+        assert azure_ds.ds_detect() is True
 
     def test_false_on_no_matching_azure_criteria(
         self, azure_ds, mock_chassis_asset_tag
@@ -3716,13 +3732,8 @@ class TestIsPlatformViable:
 
         seed_path = Path(azure_ds.seed_dir, "ovf-env.xml")
         seed_path.parent.mkdir(exist_ok=True, parents=True)
-        paths = helpers.Paths(
-            {"cloud_dir": "/tmp/", "run_dir": "/tmp/", "seed_dir": seed_path}
-        )
 
-        assert (
-            dsaz.DataSourceAzure({}, mock.Mock(), paths).ds_detect() is False
-        )
+        assert azure_ds.ds_detect() is False
 
 
 class TestRandomSeed:
