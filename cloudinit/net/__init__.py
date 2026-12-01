@@ -1031,39 +1031,120 @@ def get_interfaces_by_mac_on_openbsd() -> dict:
     return ret
 
 
+# (interface name, driver) of an interface claiming a mac address
+Candidate = Tuple[str, Optional[str]]
+
+# Drivers whose interfaces may legitimately share a MAC. See LP: #1997922.
+_DUPLICATE_MAC_IGNORED_DRIVERS = ("fsl_enetc", "mscc_felix", "qmi_wwan")
+
+
+def _collapse_ignored_driver_duplicates(
+    mac: str, candidates: List[Candidate]
+) -> List[Candidate]:
+    """Keep one interface when all share a mac and use an ignored driver."""
+    if len(candidates) < 2 or not all(
+        driver in _DUPLICATE_MAC_IGNORED_DRIVERS for _, driver in candidates
+    ):
+        return candidates
+    # This is intended to be a short-term fix of LP: #1997922
+    # Long term, we should better handle configuration of virtual
+    # devices where duplicate MACs are expected early in boot if
+    # cloud-init happens to enumerate network interfaces before drivers
+    # have fully initialized the leader/subordinate relationships for
+    # those devices or switches.
+    LOG.debug(
+        "Ignoring duplicate macs from '%s' and '%s' due to driver '%s'.",
+        candidates[0][0],
+        candidates[1][0],
+        candidates[0][1],
+    )
+    return candidates[:1]
+
+
+def _collapse_r8152_duplicates(
+    mac: str, candidates: List[Candidate]
+) -> List[Candidate]:
+    """Keep one interface when all share a mac and use the r8152 driver.
+
+    In some laptops with "MAC Passthrough" feature, when connected to
+    supported hardware, such as USB Ethernet or USB-C/Thunderbolt dock, the
+    interface will be assigned with a MAC address set in the firmware. If
+    there are multiple such devices available, some implementations may use
+    the same MAC address. When it happens, prefer the interface that is
+    connected (has carrier), otherwise the lexically smallest name.
+
+    This only applies when every colliding interface is r8152; a collision
+    with any other driver is a real duplicate.
+    """
+    if len(candidates) < 2 or not all(
+        driver == "r8152" for _, driver in candidates
+    ):
+        return candidates
+    carrier = {
+        name: bool(read_sys_net_int(name, "carrier")) for name, _ in candidates
+    }
+    chosen = min(candidates, key=lambda c: (not carrier[c[0]], c[0]))
+    LOG.debug(
+        "Selecting '%s' for mac '%s' among r8152 interfaces %s.",
+        chosen[0],
+        mac,
+        ", ".join(
+            "'%s' (carrier: %s)" % (name, carrier[name])
+            for name, _ in candidates
+        ),
+    )
+    return [chosen]
+
+
+# Applied in order; each takes (mac, candidates) and returns the candidates
+# that remain. Rules only reduce the candidates; the caller raises if more than
+# one is left.
+_MAC_COLLISION_RULES = (
+    _collapse_ignored_driver_duplicates,
+    _collapse_r8152_duplicates,
+)
+
+
+def _select_interface_for_mac(mac: str, candidates: List[Candidate]) -> str:
+    """Select the one interface name to represent a MAC address.
+
+    candidates is a list of (name, driver) tuples sharing the same mac.
+    They are sorted so the result does not depend on enumeration order, then
+    run through _MAC_COLLISION_RULES.
+
+    Raise if more than one interface still claims the mac.
+    """
+    remaining = sorted(candidates)
+    for rule in _MAC_COLLISION_RULES:
+        remaining = rule(mac, remaining)
+
+    if len(remaining) > 1:
+        raise RuntimeError(
+            "duplicate mac found! both '%s' and '%s' have mac '%s'."
+            % (remaining[0][0], remaining[1][0], mac)
+        )
+
+    return remaining[0][0]
+
+
 def get_interfaces_by_mac_on_linux() -> dict:
     """Build a dictionary of tuples {mac: name}.
 
-    Bridges and any devices that have a 'stolen' mac are excluded."""
+    Bridges and devices that have a 'stolen' mac are excluded,
+    with exception of r8152 (see interface_has_own_mac)."""
     ret: dict = {}
 
+    by_mac: dict = {}
     for name, mac, driver, _devid in get_interfaces():
-        if mac in ret:
-            # This is intended to be a short-term fix of LP: #1997922
-            # Long term, we should better handle configuration of virtual
-            # devices where duplicate MACs are expected early in boot if
-            # cloud-init happens to enumerate network interfaces before drivers
-            # have fully initialized the leader/subordinate relationships for
-            # those devices or switches.
-            if driver in ("fsl_enetc", "mscc_felix", "qmi_wwan"):
-                LOG.debug(
-                    "Ignoring duplicate macs from '%s' and '%s' due to "
-                    "driver '%s'.",
-                    name,
-                    ret[mac],
-                    driver,
-                )
-                continue
+        by_mac.setdefault(mac, []).append((name, driver))
 
-            msg = "duplicate mac found! both '%s' and '%s' have mac '%s'." % (
-                name,
-                ret[mac],
-                mac,
-            )
-            raise RuntimeError(msg)
-
+    selected = []
+    for mac, candidates in by_mac.items():
+        name = _select_interface_for_mac(mac, candidates)
         ret[mac] = name
+        selected.append(name)
 
+    for name in selected:
         # Pretend that an Infiniband GUID is an ethernet address for Openstack
         # configuration purposes
         # TODO: move this format to openstack
