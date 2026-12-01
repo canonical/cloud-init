@@ -1068,3 +1068,43 @@ class TestHandleError:
             )
             == 1
         )
+
+
+def test_serial_retry_preserves_positive_fractional_budget(mocker):
+    """A usable subsecond retry budget must stay positive (#6849)."""
+    clock = {"now": 0.0}
+    timeouts = []
+
+    def monotonic():
+        clock["now"] += 0.001
+        return clock["now"]
+
+    def sleep(seconds):
+        clock["now"] += seconds
+
+    m_response = mocker.Mock(contents=b"metadata now available", code=200)
+    m_response.ok.return_value = True
+
+    def readurl(url, **kwargs):
+        timeout = kwargs["timeout"]
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            clock["now"] += 0.1
+            raise UrlError("initial connection unavailable")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        return m_response
+
+    mocker.patch(f"{M_PATH}time.monotonic", side_effect=monotonic)
+    mocker.patch(f"{M_PATH}time.sleep", side_effect=sleep)
+    mocker.patch(f"{M_PATH}readurl", side_effect=readurl)
+    url, contents = wait_for_url(
+        urls=["http://metadata.test/"],
+        max_wait=1.0,
+        timeout=5.0,
+        sleep_time=0.1,
+    )
+    assert len(timeouts) >= 2, "Precondition: a retry was not attempted"
+    assert all(timeout > 0 for timeout in timeouts), timeouts
+    assert url == "http://metadata.test/"
+    assert contents == b"metadata now available"
