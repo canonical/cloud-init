@@ -1308,6 +1308,9 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": false,
+          "required": [
+            "chef_license_key"
+          ],
           "properties": {
             "directories": {
               "type": "array",
@@ -1389,7 +1392,7 @@
             "chef_license_key": {
               "type": "string",
               "pattern": "^\\S+$",
-              "description": "Chef license key used to download Chef. Required when ``install_type`` is ``omnibus``: Chef requires a license to download its packages. Passed to the install script in the ``CHEF_LICENSE_KEY`` environment variable, and redacted from the script's output. See https://www.chef.io/license-generation-free-trial to obtain a license."
+              "description": "Required. Chef license key used to download Chef: Chef requires a license to download its packages. Passed to the install script in the ``CHEF_LICENSE_KEY`` environment variable, and redacted from the script's output. See https://www.chef.io/license-generation-free-trial to obtain a license."
             },
             "omnibus_url": {
               "type": "string",

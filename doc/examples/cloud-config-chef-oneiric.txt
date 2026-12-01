@@ -52,6 +52,9 @@ chef:
   # 11.10 will fail if install_type is "gems" (LP: #960576)
   install_type: "packages"
 
+  # Required: Chef license key, needed to download Chef
+  chef_license_key: "<your-chef-license-key>"
+
   # Chef settings
   server_url: "https://chef.yourorg.com:4000"
 

@@ -323,52 +323,49 @@ def install_chef_from_omnibus(
     else:
         args = ["-v", omnibus_version]
     content = url_helper.readurl(url=url, retries=retries).contents
-    if not license_key:
-        return subp_blob_in_tempfile(
-            distro=distro,
-            blob=content,
-            args=args,
-            basename="chef-omnibus-install",
-            capture=False,
-        )
 
-    # The install script echoes the license key, so capture its output and
-    # write it out redacted instead of letting it reach the console and
-    # cloud-init-output.log.
+    def redact(text):
+        if not text or not license_key:
+            return text
+        return text.replace(license_key, "REDACTED")
+
+    kwargs = {}
+    if license_key:
+        kwargs["update_env"] = {"CHEF_LICENSE_KEY": license_key}
+
     try:
-        out, err = subp_blob_in_tempfile(
+        result = subp_blob_in_tempfile(
             distro=distro,
             blob=content,
             args=args,
             basename="chef-omnibus-install",
-            update_env={"CHEF_LICENSE_KEY": license_key},
+            capture=bool(license_key),
+            **kwargs,
         )
-    except subp.ProcessExecutionError as e:
-        _write_redacted(
-            _unindent(e.stdout, e), _unindent(e.stderr, e), license_key
-        )
+    except subp.ProcessExecutionError as exc:
+        if not license_key:
+            raise
+
         raise subp.ProcessExecutionError(
-            cmd=e.cmd,
-            exit_code=e.exit_code,
-            description=e.description,
-            reason=e.reason,
+            stdout=redact(exc.stdout),
+            stderr=redact(exc.stderr),
+            exit_code=exc.exit_code,
+            cmd=redact(str(exc.cmd)),
+            description=redact(exc.description),
+            reason=redact(str(exc.reason)),
+            errno=getattr(exc, "errno", None),
         ) from None
-    _write_redacted(out, err, license_key)
-    return out, err
 
+    if not license_key:
+        return result
 
-def _unindent(text, error: subp.ProcessExecutionError):
-    """Undo the indentation ProcessExecutionError adds to its output."""
-    if not isinstance(text, str) or text in ("", error.empty_attr):
-        return None
-    return text.replace("\n" + " " * 8, "\n") + "\n"
-
-
-def _write_redacted(out, err, secret):
-    for text, stream in ((out, sys.stdout), (err, sys.stderr)):
-        if text:
-            stream.write(text.replace(secret, "REDACTED"))
-            stream.flush()
+    result = subp.SubpResult(
+        redact(result.stdout),
+        redact(result.stderr),
+    )
+    sys.stdout.write(result.stdout or "")
+    sys.stderr.write(result.stderr or "")
+    return result
 
 
 def install_chef(cloud: Cloud, chef_cfg):
@@ -391,19 +388,14 @@ def install_chef(cloud: Cloud, chef_cfg):
         # This will install and run the chef-client from packages
         cloud.distro.install_packages(["chef"])
     elif install_type == "omnibus":
-        license_key = util.get_cfg_option_str(chef_cfg, "chef_license_key")
-        if not license_key or not license_key.strip():
-            raise ValueError(
-                "chef_license_key is required when install_type is 'omnibus':"
-                " Chef needs a license key to download its packages."
-            )
         omnibus_version = util.get_cfg_option_str(chef_cfg, "omnibus_version")
+        license_key = util.get_cfg_option_str(chef_cfg, "chef_license_key")
         install_chef_from_omnibus(
             distro=cloud.distro,
             url=util.get_cfg_option_str(chef_cfg, "omnibus_url"),
             retries=util.get_cfg_option_int(chef_cfg, "omnibus_url_retries"),
             omnibus_version=omnibus_version,
-            license_key=license_key.strip(),
+            license_key=license_key,
         )
     else:
         LOG.warning("Unknown chef install type '%s'", install_type)

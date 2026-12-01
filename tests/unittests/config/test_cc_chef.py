@@ -123,7 +123,7 @@ class TestInstallChefOmnibus:
     ):
         """The license key reaches the install script only via its env."""
         m_rdurl.return_value.contents = b"#!/bin/bash"
-        m_subp_blob.return_value = ("", "")
+        m_subp_blob.return_value = cc_chef.subp.SubpResult("", "")
         distro = mock.Mock()
         cc_chef.install_chef_from_omnibus(
             distro=distro, license_key="my-license-key"
@@ -138,6 +138,7 @@ class TestInstallChefOmnibus:
             "args": [],
             "basename": "chef-omnibus-install",
             "blob": b"#!/bin/bash",
+            "capture": True,
             "distro": distro,
             "update_env": {"CHEF_LICENSE_KEY": "my-license-key"},
         } == m_subp_blob.call_args_list[0][1]
@@ -149,7 +150,7 @@ class TestInstallChefOmnibus:
     ):
         """The installer's output is written out with the key redacted."""
         m_rdurl.return_value.contents = b"#!/bin/bash"
-        m_subp_blob.return_value = (
+        m_subp_blob.return_value = cc_chef.subp.SubpResult(
             "Getting information for chef with license my-license-key\n",
             "warning: license my-license-key expires soon\n",
         )
@@ -163,9 +164,9 @@ class TestInstallChefOmnibus:
     @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
     @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
     def test_install_chef_from_omnibus_redacts_license_key_on_failure(
-        self, m_subp_blob, m_rdurl, capsys
+        self, m_subp_blob, m_rdurl
     ):
-        """A failing installer's output and error don't contain the key."""
+        """A failing installer's error doesn't contain the key."""
         m_rdurl.return_value.contents = b"#!/bin/bash"
         m_subp_blob.side_effect = cc_chef.subp.ProcessExecutionError(
             cmd=["/tmp/chef-omnibus-install"],
@@ -178,10 +179,9 @@ class TestInstallChefOmnibus:
                 distro=mock.Mock(), license_key="my-license-key"
             )
         assert "my-license-key" not in str(e.value)
+        assert "REDACTED" in e.value.stdout
+        assert "REDACTED" in e.value.stderr
         assert 1 == e.value.exit_code
-        out, err = capsys.readouterr()
-        assert "license: REDACTED\n  invalid\n" == out
-        assert "403 for license REDACTED\n" == err
 
     @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
     def test_install_chef_passes_chef_license_key(self, m_install_omnibus):
@@ -194,29 +194,6 @@ class TestInstallChefOmnibus:
         assert "my-license-key" == (
             m_install_omnibus.call_args_list[0][1]["license_key"]
         )
-
-    @pytest.mark.parametrize("chef_cfg", [{}, {"chef_license_key": "  "}])
-    @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
-    def test_install_chef_requires_chef_license_key_for_omnibus(
-        self, m_install_omnibus, chef_cfg
-    ):
-        """Omnibus installs fail early without a chef_license_key."""
-        with pytest.raises(ValueError, match="chef_license_key is required"):
-            cc_chef.install_chef(
-                mock.Mock(), {"install_type": "omnibus", **chef_cfg}
-            )
-        assert not m_install_omnibus.called
-
-    @mock.patch("cloudinit.config.cc_chef.install_chef_from_gems")
-    def test_install_chef_gems_does_not_require_chef_license_key(
-        self, m_install_gems
-    ):
-        """Only omnibus installs require chef_license_key."""
-        cloud = mock.Mock()
-        cc_chef.install_chef(cloud, {"install_type": "gems"})
-        cc_chef.install_chef(cloud, {"install_type": "packages"})
-        assert m_install_gems.called
-        cloud.distro.install_packages.assert_called_once_with(["chef"])
 
 
 @pytest.mark.usefixtures("fake_filesystem")
@@ -534,6 +511,10 @@ class TestBootCMDSchema:
             (
                 {"chef": {"node_name": 1}},
                 "chef.node_name: 1 is not of type 'string'",
+            ),
+            (
+                {"chef": {"install_type": "gems"}},
+                "chef: 'chef_license_key' is a required property",
             ),
             (
                 {"chef": {"chef_license_key": 1}},
