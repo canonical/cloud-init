@@ -67,7 +67,9 @@ class TestEphemeralIPNetwork:
         # assert that the connectivity check was called if either ipv4 or ipv6
         # is enabled (__enter__ exits early if both are disabled)
         if ipv4 or ipv6:
-            m_check_connectivity_to_imds.assert_called_once()
+            assert m_check_connectivity_to_imds.call_count == (
+                2 if ipv4 and ipv6 and not has_connectivity else 1
+            )
             # check caplog for appropriate messages based on connectivity
             if has_connectivity:
                 url = "http://fake_url"
@@ -110,6 +112,8 @@ class TestEphemeralIPNetwork:
         else:
             assert [] == m_ephemeral_ip_v6_network.call_args_list
 
+        if ipv4 and ipv6 and not has_connectivity:
+            expected_call_args_list.reverse()
         assert (
             expected_call_args_list
             == m_exit_stack.return_value.enter_context.call_args_list
@@ -273,3 +277,77 @@ class TestEphemeralIPNetwork:
                 "No connectivity to IMDS, attempting DHCP setup."
                 in caplog.text
             )
+
+
+def test_ipv6_imds_reachability_avoids_ipv4_dhcp(mocker):
+    """Reachable IPv6 metadata must bypass IPv4 DHCP on IPv6-only OCI."""
+    reachable = {"ipv6": False}
+    url = "http://[fd00:c1::a9fe:a9fe]/opc/v2/instance/"
+
+    def link_up(*_args):
+        reachable["ipv6"] = True
+
+    m_ipv4 = mocker.patch(M_PATH + "EphemeralDHCPv4")
+    m_ipv6 = mocker.patch(M_PATH + "EphemeralIPv6Network")
+    m_ipv6.return_value.__enter__.side_effect = link_up
+    mocker.patch(
+        M_PATH + "_check_connectivity_to_imds",
+        side_effect=lambda _: url if reachable["ipv6"] else None,
+    )
+    with EphemeralIPNetwork(
+        MockDistro(),
+        "test-nic",
+        ipv4=True,
+        ipv6=True,
+        connectivity_urls_data=[{"url": url}],
+    ):
+        pass
+    assert reachable["ipv6"], "Precondition: IPv6 link was not brought up"
+    assert m_ipv4.call_count == 0, "IPv4 DHCP delayed reachable IPv6 metadata"
+
+
+@pytest.mark.parametrize(
+    "v6_error, v6_reachable, v4_error",
+    [
+        pytest.param(True, False, False, id="ipv6-link-fails-ipv4-fallback"),
+        pytest.param(False, False, False, id="ipv6-imds-fails-ipv4-fallback"),
+        pytest.param(False, True, True, id="ipv6-imds-skips-failing-ipv4"),
+        pytest.param(True, False, True, id="both-links-fail"),
+        pytest.param(False, False, True, id="ipv6-link-up-ipv4-fails"),
+    ],
+)
+def test_ipv6_first_preserves_fallback_and_cleanup(
+    mocker, v4_error, v6_error, v6_reachable
+):
+    m_v4 = mocker.patch(M_PATH + "EphemeralDHCPv4").return_value
+    m_v6 = mocker.patch(M_PATH + "EphemeralIPv6Network").return_value
+    error4 = ProcessExecutionError()
+    if v4_error:
+        m_v4.__enter__.side_effect = error4
+    if v6_error:
+        m_v6.__enter__.side_effect = ProcessExecutionError()
+    url = "http://[fd00:c1::a9fe:a9fe]/opc/v2/instance/"
+    mocker.patch(
+        M_PATH + "_check_connectivity_to_imds",
+        side_effect=[None, url if v6_reachable else None],
+    )
+    context = (
+        pytest.raises(ProcessExecutionError)
+        if v4_error and v6_error
+        else does_not_raise()
+    )
+    with context as caught:
+        with EphemeralIPNetwork(
+            MockDistro(),
+            "test-nic",
+            ipv4=True,
+            ipv6=True,
+            connectivity_urls_data=[{"url": url}],
+        ):
+            pass
+    if v4_error and v6_error:
+        assert caught.value is error4
+    skipped_v4 = v6_reachable and not v6_error
+    assert m_v4.__enter__.call_count == (0 if skipped_v4 else 1)
+    assert m_v6.__exit__.call_count == (0 if v6_error else 1)
+    assert m_v4.__exit__.call_count == (0 if skipped_v4 or v4_error else 1)

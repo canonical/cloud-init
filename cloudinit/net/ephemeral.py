@@ -460,22 +460,38 @@ class EphemeralIPNetwork:
         # otherwise, attempt to bring up ephemeral network
         LOG.debug("No connectivity to IMDS, attempting DHCP setup.")
 
-        # first try to bring up ephemeral network for ipv4 (if enabled)
-        # then try to bring up ephemeral network for ipv6 (if enabled)
-        if self.ipv4:
-            ipv4_ephemeral_obtained, ipv4_exception = (
-                self._perform_ephemeral_network_setup(ip_version="ipv4")
-            )
-            ephemeral_obtained |= ipv4_ephemeral_obtained
-            if ipv4_exception:
-                exceptions.append(ipv4_exception)
-        if self.ipv6:
-            ipv6_ephemeral_obtained, ipv6_exception = (
-                self._perform_ephemeral_network_setup(ip_version="ipv6")
-            )
-            ephemeral_obtained |= ipv6_ephemeral_obtained
-            if ipv6_exception:
-                exceptions.append(ipv6_exception)
+        # Link-up can make IPv6 metadata immediately reachable without DHCP.
+        # Preserve legacy order without a metadata connectivity check.
+        families = (
+            ("ipv6", "ipv4")
+            if self.connectivity_urls_data and self.ipv6
+            else ("ipv4", "ipv6")
+        )
+        ipv6_ephemeral_obtained = False
+        for family in families:
+            if not getattr(self, family):
+                continue
+            obtained, exception = self._perform_ephemeral_network_setup(family)
+            ephemeral_obtained |= obtained
+            if exception:
+                # Preserve IPv4 exception priority if both families fail.
+                if family == "ipv4":
+                    exceptions.insert(0, exception)
+                else:
+                    exceptions.append(exception)
+            if family == "ipv6":
+                ipv6_ephemeral_obtained = obtained
+                if obtained and self.ipv4 and self.connectivity_urls_data:
+                    if imds_url := _check_connectivity_to_imds(
+                        self.connectivity_urls_data
+                    ):
+                        LOG.debug(
+                            "Metadata reachable at %s after IPv6 link setup; "
+                            "skipping IPv4 DHCP.",
+                            imds_url,
+                        )
+                        self.state_msg = "using link-local ipv6"
+                        return self
 
         # need to set this if we only have ipv6 ephemeral network
         if (self.ipv6 and ipv6_ephemeral_obtained) or not self.ipv4:
