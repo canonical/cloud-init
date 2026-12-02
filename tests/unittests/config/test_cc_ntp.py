@@ -95,13 +95,13 @@ class TestNtp:
 
     @mock.patch("cloudinit.config.cc_ntp.subp")
     def test_ntp_install_no_op_with_empty_pkg_list(self, mock_subp):
-        """ntp_install_client runs install_func with empty list"""
+        """An empty package list must not invoke the package manager."""
         mock_subp.which.return_value = None  # check_exe not found
         install_func = mock.MagicMock()
         cc_ntp.install_ntp_client(
             install_func, packages=[], check_exe="timesyncd"
         )
-        install_func.assert_called_once_with([])
+        install_func.assert_not_called()
 
     def test_ntp_rename_ntp_conf(self, tmpdir):
         """When NTP_CONF exists, rename_ntp moves it."""
@@ -641,6 +641,22 @@ class TestNtp:
         assert sorted(expected_cfg) == sorted(cfg)
         assert sorted(expected_cfg) == sorted(result)
 
+    def test_azurelinux_auto_ignores_legacy_executables(self, mocker):
+        distro = get_cloud("azurelinux").distro
+        which = mocker.patch.object(
+            cc_ntp.subp,
+            "which",
+            side_effect=lambda exe: exe in ("ntpd", "ntpdate"),
+        )
+        assert (
+            cc_ntp.select_ntp_client("auto", distro)["service_name"]
+            == "chronyd"
+        )
+        assert which.call_args_list == [
+            mock.call("chronyd"),
+            mock.call("/usr/lib/systemd/systemd-timesyncd"),
+        ]
+
     @mock.patch("cloudinit.config.cc_ntp.subp.which")
     def test_ntp_distro_searches_all_preferred_clients(self, m_which):
         """Test select_ntp_client search all distro preferred clients"""
@@ -714,6 +730,8 @@ class TestNtp:
             )
             if distro_client_packages is None:
                 m_install.assert_called_with([installed_package])
+            elif not distro_client_packages:
+                m_install.assert_not_called()
             else:
                 m_install.assert_called_with(distro_client_packages)
             m_which.assert_called_with(command)
