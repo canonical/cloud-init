@@ -442,3 +442,57 @@ class TestSetTimezone:
         contents = _read_sysconfig(str(clock_fn))
         assert contents["ZONE"] == "America/New_York"
         assert contents["UTC"] == "true"
+
+
+class TestGenerateFallbackConfig:
+    FALLBACK_CFG = {
+        "version": 2,
+        "ethernets": {
+            "eth0": {
+                "dhcp4": True,
+                "set-name": "eth0",
+                "match": {"macaddress": "00:11:22:33:44:55"},
+            }
+        },
+    }
+
+    skiplog = (
+        "Skipping generating fallback_config as "
+        "disable_fallback_netcfg is: True"
+    )
+
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            pytest.param({}, id="unset_defaults_to_enabled"),
+            pytest.param(
+                {"disable_fallback_netcfg": False}, id="explicitly_false"
+            ),
+        ],
+    )
+    def test_fallback_generated_when_not_disabled(self, cfg, distro, caplog):
+        distro._cfg.pop("disable_fallback_netcfg", None)
+        distro._cfg.update(cfg)
+        with mock.patch(
+            "cloudinit.net.generate_fallback_config",
+            return_value=self.FALLBACK_CFG,
+        ) as m_gen:
+            assert distro.generate_fallback_config() == self.FALLBACK_CFG
+        m_gen.assert_called_once_with()
+        assert self.skiplog not in caplog.text
+
+    def test_fallback_skipped_when_disabled(self, distro, caplog):
+        distro._cfg["disable_fallback_netcfg"] = True
+        with mock.patch("cloudinit.net.generate_fallback_config") as m_gen:
+            assert distro.generate_fallback_config() is None
+        m_gen.assert_not_called()
+        assert self.skiplog in caplog.text
+
+    def test_fallback_none_from_net_is_passed_through(self, distro):
+        """If no fallback NIC is found, net returns None; so do we."""
+        distro._cfg["disable_fallback_netcfg"] = False
+        with mock.patch(
+            "cloudinit.net.generate_fallback_config", return_value=None
+        ) as m_gen:
+            assert distro.generate_fallback_config() is None
+        m_gen.assert_called_once_with()
