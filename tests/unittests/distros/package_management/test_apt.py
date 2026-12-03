@@ -117,6 +117,61 @@ class TestPackageCommand:
             ],
         )
 
+    @pytest.mark.parametrize(
+        "pkgs,expected_install,expected_unavailable",
+        [
+            pytest.param(
+                ["hello", "nosuchpkg"], ["hello"], ["nosuchpkg"], id="name"
+            ),
+            pytest.param(
+                ["hello", ["nosuchpkg", "1.2"]],
+                ["hello"],
+                ["nosuchpkg"],
+                id="name_version_list",
+            ),
+            pytest.param(
+                ["hello", "nosuchpkg=1.2"],
+                ["hello"],
+                ["nosuchpkg"],
+                id="name_version_string",
+            ),
+            pytest.param(
+                [["hello", "2.10"], ["nosuchpkg", "1.2"]],
+                ["hello=2.10"],
+                ["nosuchpkg"],
+                id="available_version_kept",
+            ),
+            pytest.param(
+                [["nosuchpkg", "1.2"]],
+                None,
+                ["nosuchpkg"],
+                id="all_unavailable",
+            ),
+        ],
+    )
+    def test_unavailable_packages_skipped(
+        self,
+        m_subp,
+        m_which,
+        pkgs,
+        expected_install,
+        expected_unavailable,
+        mocker,
+    ):
+        """Unavailable packages are not installed, with or without version."""
+        mocker.patch(f"{M_PATH}update_package_sources")
+        mocker.patch(f"{M_PATH}get_all_packages", return_value=["hello"])
+        m_install = mocker.patch(f"{M_PATH}run_package_command")
+
+        apt = Apt(runner=mock.Mock())
+        assert expected_unavailable == apt.install_packages(pkgs)
+        if expected_install is None:
+            assert 0 == m_install.call_count
+        else:
+            assert [
+                mock.call("install", pkgs=expected_install)
+            ] == m_install.call_args_list
+
 
 @pytest.fixture(scope="function")
 def apt_paths(paths, tmpdir):
