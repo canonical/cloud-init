@@ -5823,16 +5823,38 @@ class TestGetInterfacesByMac:
     def test_ignored_driver_mac_collides_with_other_driver(
         self, mocks, devices
     ):
-        """A collision between an ignored driver and any other driver is a
-        real duplicate and must raise regardless of enumeration order."""
+        """An ignored driver sharing a mac with another driver is dropped in
+        favour of the other driver, regardless of enumeration order."""
         shared_mac = "aa:aa:aa:aa:aa:50"
         for name, driver in (("eth0", "e1000e"), ("swp0", "mscc_felix")):
             self.data["macs"][name] = shared_mac
             self.data["drivers"][name] = driver
             self.data["own_macs"].append(name)
         self.data["devices"] = devices
-        with pytest.raises(RuntimeError, match="duplicate mac found"):
-            net.get_interfaces_by_mac()
+        assert net.get_interfaces_by_mac()[shared_mac] == "eth0"
+
+    def test_get_interfaces_resolves_known_collisions(self, mocks):
+        """Known collisions are resolved by get_interfaces; other interfaces
+        sharing a mac are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:60"
+        for name in ("usb0", "usb1"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "r8152"
+            self.data["devices"].add(name)
+        with mock.patch("cloudinit.net.read_sys_net_int", return_value=0):
+            ret = net.get_interfaces()
+        assert [i[0] for i in ret if i[1] == dup_mac] == ["usb0"]
+
+    def test_get_interfaces_keeps_unknown_collisions(self, mocks):
+        """Interfaces sharing a mac with no known rule are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:61"
+        for name in ("eth8", "eth9"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "e1000e"
+            self.data["own_macs"].append(name)
+            self.data["devices"].add(name)
+        ret = net.get_interfaces()
+        assert len([i for i in ret if i[1] == dup_mac]) == 2
 
 
 @pytest.mark.parametrize("driver", ("mscc_felix", "fsl_enetc", "qmi_wwan"))
@@ -5863,8 +5885,8 @@ class TestDuplicateMac:
         with does_not_raise():
             net.get_interfaces_by_mac()
         pattern = (
-            "Ignoring duplicate macs from 'swp[0-1]' and 'swp[0-1]' due to "
-            f"driver '{driver}'."
+            "Ignoring duplicate macs from 'swp1' \\(%s\\) due to ignored "
+            "drivers; keeping 'swp0'." % driver
         )
         assert re.search(pattern, caplog.text)
 

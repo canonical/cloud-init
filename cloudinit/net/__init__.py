@@ -39,6 +39,8 @@ OVS_INTERNAL_INTERFACE_LOOKUP_CMD = [
     "interface",
     "type=internal",
 ]
+# Drivers whose interfaces may legitimately share a MAC. See LP: #1997922.
+_DUPLICATE_MAC_IGNORED_DRIVERS = ("fsl_enetc", "mscc_felix", "qmi_wwan")
 
 
 def natural_sort_key(s, _nsre=re.compile("([0-9]+)")):
@@ -710,12 +712,7 @@ def interface_has_own_mac(ifname, strict=False):
 
     # The r8152 driver is always treated as having its own mac: it reports a
     # 'stolen' address when the platform hands it a pass-thru mac (e.g. a dock
-    # on a laptop with MAC passthrough), though it is a real device. See
-    # GH-6110.
-    #
-    # TODO: GH-7240 proposes admitting every physical device (one with a
-    # 'device' link in sysfs) with a stolen mac.  Could be considered for a
-    # future change, if there are other device drivers that behave like this.
+    # on a laptop with MAC passthrough), though it is a real device.
     if device_driver(ifname) == "r8152":
         return True
 
@@ -1031,39 +1028,45 @@ def get_interfaces_by_mac_on_openbsd() -> dict:
     return ret
 
 
-# (interface name, driver) of an interface claiming a mac address
-Candidate = Tuple[str, Optional[str]]
-
-# Drivers whose interfaces may legitimately share a MAC. See LP: #1997922.
-_DUPLICATE_MAC_IGNORED_DRIVERS = ("fsl_enetc", "mscc_felix", "qmi_wwan")
+# (interface name, mac, driver, devid)
+Interface = Tuple[str, str, Optional[str], Optional[str]]
 
 
-def _collapse_ignored_driver_duplicates(
-    mac: str, candidates: List[Candidate]
-) -> List[Candidate]:
-    """Keep one interface when all share a mac and use an ignored driver."""
-    if len(candidates) < 2 or not all(
-        driver in _DUPLICATE_MAC_IGNORED_DRIVERS for _, driver in candidates
-    ):
+def _filter_ignored_driver_duplicates(
+    mac: str, candidates: List[Interface]
+) -> List[Interface]:
+    """Drop interfaces with an ignored driver that share a mac with others.
+
+    If every colliding interface uses an ignored driver, keep the first one.
+    """
+    if len(candidates) < 2:
         return candidates
-    # This is intended to be a short-term fix of LP: #1997922
-    # Long term, we should better handle configuration of virtual
-    # devices where duplicate MACs are expected early in boot if
-    # cloud-init happens to enumerate network interfaces before drivers
-    # have fully initialized the leader/subordinate relationships for
-    # those devices or switches.
-    LOG.debug(
-        "Ignoring duplicate macs from '%s' and '%s' due to driver '%s'.",
-        candidates[0][0],
-        candidates[1][0],
-        candidates[0][1],
-    )
-    return candidates[:1]
+    chosen = [
+        c for c in candidates if c[2] not in _DUPLICATE_MAC_IGNORED_DRIVERS
+    ]
+    removed = [c for c in candidates if c[2] in _DUPLICATE_MAC_IGNORED_DRIVERS]
+    if not chosen:
+        removed.sort(key=lambda c: c[0])
+        chosen, removed = removed[:1], removed[1:]
+    if removed:
+        # This is intended to be a short-term fix of LP: #1997922
+        # Long term, we should better handle configuration of virtual
+        # devices where duplicate MACs are expected early in boot if
+        # cloud-init happens to enumerate network interfaces before drivers
+        # have fully initialized the leader/subordinate relationships for
+        # those devices or switches.
+        LOG.debug(
+            "Ignoring duplicate macs from %s due to ignored drivers; "
+            "keeping %s.",
+            ", ".join("'%s' (%s)" % (c[0], c[2]) for c in removed),
+            ", ".join("'%s'" % c[0] for c in chosen),
+        )
+    return chosen
 
 
-def _collapse_r8152_duplicates(
-    mac: str, candidates: List[Candidate]
-) -> List[Candidate]:
+def _filter_r8152_duplicates(
+    mac: str, candidates: List[Interface]
+) -> List[Interface]:
     """Keep one interface when all share a mac and use the r8152 driver.
 
     In some laptops with "MAC Passthrough" feature, when connected to
@@ -1076,12 +1079,10 @@ def _collapse_r8152_duplicates(
     This only applies when every colliding interface is r8152; a collision
     with any other driver is a real duplicate.
     """
-    if len(candidates) < 2 or not all(
-        driver == "r8152" for _, driver in candidates
-    ):
+    if len(candidates) < 2 or not all(c[2] == "r8152" for c in candidates):
         return candidates
     carrier = {
-        name: bool(read_sys_net_int(name, "carrier")) for name, _ in candidates
+        c[0]: bool(read_sys_net_int(c[0], "carrier")) for c in candidates
     }
     chosen = min(candidates, key=lambda c: (not carrier[c[0]], c[0]))
     LOG.debug(
@@ -1089,62 +1090,58 @@ def _collapse_r8152_duplicates(
         chosen[0],
         mac,
         ", ".join(
-            "'%s' (carrier: %s)" % (name, carrier[name])
-            for name, _ in candidates
+            "'%s' (carrier: %s)" % (c[0], carrier[c[0]]) for c in candidates
         ),
     )
     return [chosen]
 
 
 # Applied in order; each takes (mac, candidates) and returns the candidates
-# that remain. Rules only reduce the candidates; the caller raises if more than
-# one is left.
+# that remain. Rules only remove candidates.
 _MAC_COLLISION_RULES = (
-    _collapse_ignored_driver_duplicates,
-    _collapse_r8152_duplicates,
+    _filter_ignored_driver_duplicates,
+    _filter_r8152_duplicates,
 )
 
 
-def _select_interface_for_mac(mac: str, candidates: List[Candidate]) -> str:
-    """Select the one interface name to represent a MAC address.
+def _filter_duplicate_macs(interfaces: List[Interface]) -> List[Interface]:
+    """Resolve known mac collisions using _MAC_COLLISION_RULES.
 
-    candidates is a list of (name, driver) tuples sharing the same mac.
-    They are sorted so the result does not depend on enumeration order, then
-    run through _MAC_COLLISION_RULES.
-
-    Raise if more than one interface still claims the mac.
+    Interfaces are grouped by mac and each group is run through the rules.
+    Collisions the rules do not resolve are left for callers to handle. The
+    original order is kept.
     """
-    remaining = sorted(candidates)
-    for rule in _MAC_COLLISION_RULES:
-        remaining = rule(mac, remaining)
+    by_mac: Dict[str, List[Interface]] = {}
+    for iface in interfaces:
+        by_mac.setdefault(iface[1], []).append(iface)
 
-    if len(remaining) > 1:
-        raise RuntimeError(
-            "duplicate mac found! both '%s' and '%s' have mac '%s'."
-            % (remaining[0][0], remaining[1][0], mac)
-        )
-
-    return remaining[0][0]
+    kept: List[Interface] = []
+    for mac, candidates in by_mac.items():
+        for rule in _MAC_COLLISION_RULES:
+            candidates = rule(mac, candidates)
+        kept.extend(candidates)
+    return [iface for iface in interfaces if iface in kept]
 
 
 def get_interfaces_by_mac_on_linux() -> dict:
     """Build a dictionary of tuples {mac: name}.
 
-    Bridges and devices that have a 'stolen' mac are excluded,
-    with exception of r8152 (see interface_has_own_mac)."""
+    Bridges and devices that have a 'stolen' mac are excluded, with
+    exception of r8152 (see interface_has_own_mac). Known mac collisions are
+    resolved by get_interfaces(); any other collision raises RuntimeError."""
     ret: dict = {}
 
-    by_mac: dict = {}
-    for name, mac, driver, _devid in get_interfaces():
-        by_mac.setdefault(mac, []).append((name, driver))
+    for name, mac, _driver, _devid in get_interfaces():
+        if mac in ret:
+            msg = "duplicate mac found! both '%s' and '%s' have mac '%s'." % (
+                name,
+                ret[mac],
+                mac,
+            )
+            raise RuntimeError(msg)
 
-    selected = []
-    for mac, candidates in by_mac.items():
-        name = _select_interface_for_mac(mac, candidates)
         ret[mac] = name
-        selected.append(name)
 
-    for name in selected:
         # Pretend that an Infiniband GUID is an ethernet address for Openstack
         # configuration purposes
         # TODO: move this format to openstack
@@ -1194,9 +1191,13 @@ def get_interfaces(
 ) -> list:
     """Return list of interface tuples (name, mac, driver, device_id)
 
-    Bridges and any devices that have a 'stolen' mac are excluded."""
+    Bridges and any devices that have a 'stolen' mac are excluded, with
+    exception of r8152.
+
+    Known mac collisions are resolved by _MAC_COLLISION_RULES; any other
+    interfaces sharing a mac are returned as is."""
     filtered_logger = LOG.debug if log_filtered_reasons else lambda *args: None
-    ret = []
+    ret: List[Interface] = []
     devs = get_devicelist()
     # 16 somewhat arbitrarily chosen.  Normally a mac is 6 '00:' tokens.
     zero_mac = ":".join(("00",) * 16)
@@ -1241,12 +1242,14 @@ def get_interfaces(
     if filter_hyperv_vf_with_synthetic:
         filter_hyperv_vf_with_synthetic_interface(filtered_logger, ret)
 
+    ret = _filter_duplicate_macs(ret)
+
     return ret
 
 
 def filter_hyperv_vf_with_synthetic_interface(
     filtered_logger: Callable[..., None],
-    interfaces: List[Tuple[str, str, str, str]],
+    interfaces: List[Interface],
 ) -> None:
     """Filter Hyper-V SR-IOV/VFs when used with synthetic hv_netvsc.
 
