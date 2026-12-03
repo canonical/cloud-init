@@ -3,7 +3,7 @@
 import logging
 import shutil
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, wrap
 from unittest import mock
 
 import pytest
@@ -71,10 +71,21 @@ _AZURE_CRLF_KEY = (
     + "\r\n"
 )
 
-_CRLF_WARNING = (
+_CRLF_LOG = (
     "cloudinit.sources.azure.certs",
-    logging.WARNING,
+    logging.DEBUG,
     "SSH key contains embedded CRLF sequence(s) which are being removed.",
+)
+
+# _VALID_RSA_KEY as written by ``ssh-keygen -e``.
+_RFC4716_RSA_KEY = "\n".join(
+    [
+        "---- BEGIN SSH2 PUBLIC KEY ----",
+        'Comment: "2048-bit RSA, converted by user@host from OpenSSH"',
+        *wrap(_VALID_RSA_KEY.split()[1], 70),
+        "---- END SSH2 PUBLIC KEY ----",
+        "",
+    ]
 )
 
 
@@ -365,7 +376,7 @@ class TestNormalizeSshPublicKey:
     """Test normalize_ssh_public_key() function."""
 
     @pytest.mark.parametrize(
-        "key, expected, warns",
+        "key, expected, logs_crlf",
         [
             pytest.param(
                 _VALID_RSA_KEY, _VALID_RSA_KEY, False, id="unchanged"
@@ -380,23 +391,27 @@ class TestNormalizeSshPublicKey:
                 f"{_VALID_RSA_KEY}\r\n",
                 _VALID_RSA_KEY,
                 False,
-                id="trailing-crlf-stripped-without-warning",
+                id="trailing-crlf-stripped-without-log",
             ),
             pytest.param(
                 _AZURE_CRLF_KEY,
                 _AZURE_KEY,
                 True,
-                id="embedded-crlf-removed-with-warning",
+                id="embedded-crlf-removed-with-debug-log",
             ),
         ],
     )
-    def test_openssh_key(self, key, expected, warns, caplog):
+    def test_openssh_key(self, key, expected, logs_crlf, caplog):
         """OpenSSH keys are trimmed and any embedded CRLF is removed.
 
-        Only embedded CRLF logs a warning.
+        Removing embedded CRLF is logged at DEBUG, not WARNING, so that a
+        working key doesn't make cloud-init report a degraded status.
         """
+        caplog.set_level(logging.DEBUG)
+
         assert certs.normalize_ssh_public_key(key) == expected
-        assert (_CRLF_WARNING in caplog.record_tuples) is warns
+        assert (_CRLF_LOG in caplog.record_tuples) is logs_crlf
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     @pytest.mark.parametrize(
         "key",
@@ -404,6 +419,9 @@ class TestNormalizeSshPublicKey:
             pytest.param("", id="empty"),
             pytest.param("not-a-supported-key", id="unsupported"),
             pytest.param("ssh-rsa", id="missing-key-data"),
+            pytest.param(
+                _VALID_RSA_KEY.split()[1], id="base64-without-key-type"
+            ),
         ],
     )
     def test_unsupported_key_raises_value_error(self, key):
@@ -436,6 +454,28 @@ class TestNormalizeSshPublicKey:
         m_convert.assert_called_once_with(cert)
         assert "CRLF" not in caplog.text
 
+    @pytest.mark.parametrize(
+        "width, line_ending",
+        [
+            pytest.param(None, "", id="one-line"),
+            pytest.param(64, "\n", id="wrapped-lf"),
+            pytest.param(76, "\r\n", id="wrapped-crlf"),
+        ],
+    )
+    @mock.patch("cloudinit.sources.azure.certs.convert_x509_to_openssh")
+    def test_base64_der_certificate_is_converted_as_pem(
+        self, m_convert, width, line_ending, cert_data
+    ):
+        """A certificate without PEM header lines gets them back first."""
+        der = "".join(cert_data.splitlines()[1:-1])
+        key = line_ending.join(wrap(der, width) if width else [der])
+        m_convert.return_value = "ssh-rsa converted-from-x509\n"
+
+        result = certs.normalize_ssh_public_key(f" {key}{line_ending} ")
+
+        assert result == "ssh-rsa converted-from-x509"
+        m_convert.assert_called_once_with(cert_data)
+
     @pytest.mark.skipif(
         shutil.which("openssl") is None, reason="openssl not available"
     )
@@ -448,6 +488,49 @@ class TestNormalizeSshPublicKey:
             certs.normalize_ssh_public_key(_INVALID_X509_CERT)
 
         assert isinstance(exc_info.value.__cause__, subp.ProcessExecutionError)
+
+    @pytest.mark.skipif(
+        shutil.which("ssh-keygen") is None, reason="ssh-keygen not available"
+    )
+    @pytest.mark.allow_subp_for("ssh-keygen")
+    @pytest.mark.parametrize(
+        "key",
+        [
+            pytest.param(_RFC4716_RSA_KEY, id="ssh-keygen-export"),
+            pytest.param(_RFC4716_RSA_KEY.replace("\n", "\r\n"), id="crlf"),
+            # ssh-keygen ignores a last line without a newline, so this
+            # only works because one is added.
+            pytest.param(
+                _RFC4716_RSA_KEY.replace(
+                    "\n---- END SSH2 PUBLIC KEY ----\n", ""
+                ),
+                id="missing-end-line",
+            ),
+            # Must be checked as RFC 4716 before looking for a certificate.
+            pytest.param(
+                _RFC4716_RSA_KEY.replace(
+                    "2048-bit RSA, converted by user@host from OpenSSH",
+                    "-----BEGIN CERTIFICATE-----",
+                ),
+                id="certificate-marker-in-comment",
+            ),
+        ],
+    )
+    def test_rfc4716_key_is_converted(self, key):
+        """RFC 4716 (SSH2) keys are converted without their headers."""
+        assert certs.normalize_ssh_public_key(key) == _VALID_RSA_KEY
+
+    @pytest.mark.skipif(
+        shutil.which("ssh-keygen") is None, reason="ssh-keygen not available"
+    )
+    @pytest.mark.allow_subp_for("ssh-keygen")
+    def test_invalid_rfc4716_key_raises_value_error(self):
+        """An RFC 4716 key that ssh-keygen can't convert raises a
+        ValueError."""
+        with pytest.raises(ValueError, match="Failed to convert RFC 4716 key"):
+            certs.normalize_ssh_public_key(
+                _RFC4716_RSA_KEY.replace("AAAA", "AA!A", 1)
+            )
 
     @pytest.mark.skipif(
         shutil.which("openssl") is None or shutil.which("ssh-keygen") is None,

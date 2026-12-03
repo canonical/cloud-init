@@ -1063,8 +1063,9 @@ class DataSourceAzure(sources.DataSource):
     def _get_public_keys_from_imds(self, imds_md: dict) -> List[str]:
         """Get SSH keys from IMDS metadata.
 
-        Keys provided by IMDS may be in OpenSSH format or as x509
-        certificates. x509 certificates are converted to OpenSSH format.
+        Keys provided by IMDS may be in OpenSSH format, x509 certificates, or
+        RFC 4716 (SSH2) public key files. The others are converted to OpenSSH
+        format.
 
         :raises KeyError: if IMDS metadata is malformed/missing.
         :raises ValueError: if any key is not a string, has an unsupported

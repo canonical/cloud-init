@@ -10,6 +10,7 @@ import os
 import shutil
 import stat
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -2379,13 +2380,18 @@ scbus-1 on xpt0 bus 0
         assert ssh_keys == []
         assert m_parse_certificates.call_count == 0
 
-    def _boot_with_imds_public_keys(self, get_ds, mocker, public_keys):
+    def _boot_with_imds_public_keys(
+        self, get_ds, mocker, public_keys, caplog=None
+    ):
         """Boot with the given IMDS public keys.
 
         The real Wireserver key path is used; only its network calls and
         certificate decryption are mocked. The OVF lists a fingerprint whose
         Wireserver certificate converts to "ssh-rsa wireserver-key" and a
         value "ssh-rsa ovf-key", so a fallback shows up in the returned keys.
+
+        If caplog is given, it is cleared just before the public keys are
+        read, so it only holds the logs from reading them.
 
         :returns: (public SSH keys, mocked parse_certificates)
         """
@@ -2420,6 +2426,8 @@ scbus-1 on xpt0 bus 0
         )
         assert dsrc.get_data()
         dsrc.setup(True)
+        if caplog:
+            caplog.clear()
         return dsrc.get_public_ssh_keys(), m_parse_certificates
 
     @pytest.mark.parametrize("line_ending", ["\n", "\r\n"], ids=["lf", "crlf"])
@@ -2473,10 +2481,58 @@ scbus-1 on xpt0 bus 0
         assert ssh_keys == [expected_key]
         m_parse_certificates.assert_not_called()
 
+    @pytest.mark.skipif(
+        shutil.which("openssl") is None or shutil.which("ssh-keygen") is None,
+        reason="openssl or ssh-keygen not available",
+    )
+    @pytest.mark.allow_subp_for("openssl", "ssh-keygen")
+    def test_get_public_ssh_keys_with_every_azure_key_format_from_imds(
+        self, get_ds, mocker, caplog
+    ):
+        """Integration test: every supported key format comes from IMDS.
+
+        Nothing falls back to Wireserver, and key handling logs nothing at
+        WARNING or above, which would make cloud-init report a degraded status.
+        """
+        data_dir = Path("tests", "data", "azure")
+        rsa_cert = (data_dir / "pubkey_extract_cert").read_text()
+        rsa_key = (data_dir / "pubkey_extract_ssh_key").read_text().strip()
+        rsa_der = "".join(rsa_cert.splitlines()[1:-1])
+        rfc4716_key = "\n".join(
+            [
+                "---- BEGIN SSH2 PUBLIC KEY ----",
+                'Comment: "rsa-key"',
+                *textwrap.wrap(rsa_key.split()[1], 70),
+                "---- END SSH2 PUBLIC KEY ----",
+            ]
+        )
+        key_data_and_expected = [
+            (rsa_key, rsa_key),
+            (rsa_cert, rsa_key),
+            ("\r\n".join(textwrap.wrap(rsa_der, 76)), rsa_key),
+            (rfc4716_key, rsa_key),
+        ]
+
+        ssh_keys, m_parse_certificates = self._boot_with_imds_public_keys(
+            get_ds,
+            mocker,
+            [
+                {"keyData": key_data, "path": f"path{i}"}
+                for i, (key_data, _) in enumerate(key_data_and_expected)
+            ],
+            caplog,
+        )
+
+        assert ssh_keys == [expected for _, expected in key_data_and_expected]
+        m_parse_certificates.assert_not_called()
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
     def test_get_public_ssh_keys_with_crlf_openssh_key_from_imds(
         self, get_ds, mocker, caplog
     ):
-        """Embedded CRLF is removed from an IMDS OpenSSH key with a warning."""
+        """Embedded CRLF is removed from an IMDS OpenSSH key at DEBUG."""
+        caplog.set_level(logging.DEBUG)
+
         ssh_keys, m_parse_certificates = self._boot_with_imds_public_keys(
             get_ds,
             mocker,
@@ -2486,18 +2542,20 @@ scbus-1 on xpt0 bus 0
                     "path": "path1",
                 }
             ],
+            caplog,
         )
 
         assert ssh_keys == ["ssh-rsa AAAABBBB generated-by-azure"]
         m_parse_certificates.assert_not_called()
         assert (
             "cloudinit.sources.azure.certs",
-            logging.WARNING,
+            logging.DEBUG,
             (
                 "SSH key contains embedded CRLF sequence(s) which are being "
                 "removed."
             ),
         ) in caplog.record_tuples
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     @mock.patch(
         "cloudinit.sources.DataSourceAzure.certs.convert_x509_to_openssh"

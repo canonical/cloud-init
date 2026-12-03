@@ -4,6 +4,7 @@
 
 import logging
 import re
+import textwrap
 from typing import List, Optional
 
 from cloudinit import ssh_util, subp
@@ -114,7 +115,11 @@ def convert_x509_to_openssh(certificate: str) -> str:
     try:
         ssh_key, _ = subp.subp(keygen_cmd, data=pub_key)
     except subp.ProcessExecutionError as e:
-        LOG.warning("Failed to convert public key to OpenSSH format: %s", e)
+        LOG.warning(
+            "Failed to convert public key to OpenSSH format; only RSA and EC "
+            "keys are supported: %s",
+            e,
+        )
         raise
 
     LOG.debug("Successfully converted x509 certificate to OpenSSH format.")
@@ -124,14 +129,16 @@ def convert_x509_to_openssh(certificate: str) -> str:
 def normalize_ssh_public_key(key: str) -> str:
     """Normalize an IMDS-provided public key into OpenSSH format.
 
-    Keys provided by IMDS may already be in OpenSSH format or may be x509
-    certificates:
+    Keys provided by IMDS may already be in OpenSSH format, or may be x509
+    certificates or RFC 4716 (SSH2) public key files:
 
+    - RFC 4716 keys are converted to OpenSSH format with ssh-keygen.
     - x509 certificates are converted to OpenSSH format. The certificate is
       passed to the conversion unmodified, since PEM is multi-line and CRLF
-      line endings are valid.
+      line endings are valid. Base64 DER without PEM header lines gets them
+      added first.
     - OpenSSH keys must be single-line, so surrounding whitespace is stripped
-      and embedded CRLF is removed with a warning. Some Azure-generated keys
+      and embedded CRLF is removed. Some Azure-generated keys
       included CRLF every 64 characters and needed this cleanup for use in
       authorized_keys. The x509 fallback worked because conversion removed
       the line breaks. See:
@@ -142,10 +149,33 @@ def normalize_ssh_public_key(key: str) -> str:
     :param key: The public key data as provided by IMDS.
 
     :raises ValueError: if the key is not a valid OpenSSH key, or is an
-        x509 certificate that cannot be converted.
+        x509 certificate or RFC 4716 key that cannot be converted.
 
     :returns: The public key in OpenSSH format.
     """
+    if key.strip().startswith("---- BEGIN SSH2 PUBLIC KEY ----"):
+        try:
+            # ssh-keygen ignores a last line that doesn't end with a newline.
+            key, _ = subp.subp(
+                ["ssh-keygen", "-i", "-m", "RFC4716", "-f", "/dev/stdin"],
+                data=key.strip() + "\n",
+            )
+        except subp.ProcessExecutionError as error:
+            raise ValueError(
+                "Failed to convert RFC 4716 key to OpenSSH format"
+            ) from error
+
+    der = "".join(key.split())
+    if re.fullmatch(r"MI[A-Za-z0-9+/]+={0,2}", der):
+        key = "\n".join(
+            [
+                "-----BEGIN CERTIFICATE-----",
+                *textwrap.wrap(der, 64),
+                "-----END CERTIFICATE-----",
+                "",
+            ]
+        )
+
     if "-----BEGIN CERTIFICATE-----" in key:
         try:
             return convert_x509_to_openssh(key).strip()
@@ -156,7 +186,7 @@ def normalize_ssh_public_key(key: str) -> str:
 
     key = key.strip()
     if "\r\n" in key:
-        LOG.warning(
+        LOG.debug(
             "SSH key contains embedded CRLF sequence(s) which are being "
             "removed."
         )
