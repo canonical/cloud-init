@@ -1,2 +1,4 @@
-version=3
-https://launchpad.net/cloud-init/+download .*/\+download/cloud-init-(.+)\.tar.gz
+Version: 5
+
+Source: https://launchpad.net/cloud-init/+download
+Matching-Pattern: .*/\+download/cloud-init-(.+)\.tar.gz

@@ -4,3 +4,6 @@ cloud-init-base binary: systemd-service-file-refers-to-unusual-wantedby-target c
 cloud-init-base binary: systemd-service-file-refers-to-unusual-wantedby-target cloud-init.target [usr/lib/systemd/system/cloud-init-local.service]
 cloud-init-base binary: systemd-service-file-refers-to-unusual-wantedby-target cloud-init.target [usr/lib/systemd/system/cloud-init-network.service]
 cloud-init-base binary: systemd-service-file-refers-to-unusual-wantedby-target cloud-init.target [usr/lib/systemd/system/cloud-init-main.service]
+
+# expected package break across rename
+cloud-init-base binary: package-relation-with-self Breaks: cloud-init-base

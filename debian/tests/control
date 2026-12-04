@@ -1,2 +1,2 @@
-Tests: commandline_status.sh
+Tests: commandline-status.sh
 Restrictions: needs-root, needs-reboot, breaks-testbed
