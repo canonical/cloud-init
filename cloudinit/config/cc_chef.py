@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 from typing import List
 
 from cloudinit import subp, temp_utils, templater, url_helper, util
@@ -293,7 +294,11 @@ def subp_blob_in_tempfile(blob, distro: Distro, args: list, **kwargs):
 
 
 def install_chef_from_omnibus(
-    distro: Distro, url=None, retries=None, omnibus_version=None
+    distro: Distro,
+    url=None,
+    retries=None,
+    omnibus_version=None,
+    license_key=None,
 ):
     """Install an omnibus unified package from url.
 
@@ -303,6 +308,10 @@ def install_chef_from_omnibus(
         Defaults to OMNIBUS_URL_RETRIES
     @param omnibus_version: Optional version string to require for omnibus
         install.
+    @param license_key: Optional Chef license key, required by Chef to
+        download its packages. It is passed to the install script in the
+        CHEF_LICENSE_KEY environment variable, and redacted from the
+        script's output before that output is written out.
     """
     if url is None:
         url = OMNIBUS_URL
@@ -314,13 +323,49 @@ def install_chef_from_omnibus(
     else:
         args = ["-v", omnibus_version]
     content = url_helper.readurl(url=url, retries=retries).contents
-    return subp_blob_in_tempfile(
-        distro=distro,
-        blob=content,
-        args=args,
-        basename="chef-omnibus-install",
-        capture=False,
+
+    def redact(text):
+        if not text or not license_key:
+            return text
+        return text.replace(license_key, "REDACTED")
+
+    kwargs = {}
+    if license_key:
+        kwargs["update_env"] = {"CHEF_LICENSE_KEY": license_key}
+
+    try:
+        result = subp_blob_in_tempfile(
+            distro=distro,
+            blob=content,
+            args=args,
+            basename="chef-omnibus-install",
+            capture=bool(license_key),
+            **kwargs,
+        )
+    except subp.ProcessExecutionError as exc:
+        if not license_key:
+            raise
+
+        raise subp.ProcessExecutionError(
+            stdout=redact(exc.stdout),
+            stderr=redact(exc.stderr),
+            exit_code=exc.exit_code,
+            cmd=redact(str(exc.cmd)),
+            description=redact(exc.description),
+            reason=redact(str(exc.reason)),
+            errno=getattr(exc, "errno", None),
+        ) from None
+
+    if not license_key:
+        return result
+
+    result = subp.SubpResult(
+        redact(result.stdout),
+        redact(result.stderr),
     )
+    sys.stdout.write(result.stdout or "")
+    sys.stderr.write(result.stderr or "")
+    return result
 
 
 def install_chef(cloud: Cloud, chef_cfg):
@@ -344,11 +389,13 @@ def install_chef(cloud: Cloud, chef_cfg):
         cloud.distro.install_packages(["chef"])
     elif install_type == "omnibus":
         omnibus_version = util.get_cfg_option_str(chef_cfg, "omnibus_version")
+        license_key = util.get_cfg_option_str(chef_cfg, "chef_license_key")
         install_chef_from_omnibus(
             distro=cloud.distro,
             url=util.get_cfg_option_str(chef_cfg, "omnibus_url"),
             retries=util.get_cfg_option_int(chef_cfg, "omnibus_url_retries"),
             omnibus_version=omnibus_version,
+            license_key=license_key,
         )
     else:
         LOG.warning("Unknown chef install type '%s'", install_type)

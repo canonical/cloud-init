@@ -116,6 +116,85 @@ class TestInstallChefOmnibus:
         }
         assert expected_kwargs == called_kwargs
 
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_passes_license_key_in_env(
+        self, m_subp_blob, m_rdurl
+    ):
+        """The license key reaches the install script only via its env."""
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.return_value = cc_chef.subp.SubpResult("", "")
+        distro = mock.Mock()
+        cc_chef.install_chef_from_omnibus(
+            distro=distro, license_key="my-license-key"
+        )
+
+        # The key must not end up in the logged url or command arguments.
+        assert {
+            "retries": cc_chef.OMNIBUS_URL_RETRIES,
+            "url": cc_chef.OMNIBUS_URL,
+        } == m_rdurl.call_args_list[0][1]
+        assert {
+            "args": [],
+            "basename": "chef-omnibus-install",
+            "blob": b"#!/bin/bash",
+            "capture": True,
+            "distro": distro,
+            "update_env": {"CHEF_LICENSE_KEY": "my-license-key"},
+        } == m_subp_blob.call_args_list[0][1]
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_redacts_license_key_in_output(
+        self, m_subp_blob, m_rdurl, capsys
+    ):
+        """The installer's output is written out with the key redacted."""
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.return_value = cc_chef.subp.SubpResult(
+            "Getting information for chef with license my-license-key\n",
+            "warning: license my-license-key expires soon\n",
+        )
+        cc_chef.install_chef_from_omnibus(
+            distro=mock.Mock(), license_key="my-license-key"
+        )
+        out, err = capsys.readouterr()
+        assert "Getting information for chef with license REDACTED\n" == out
+        assert "warning: license REDACTED expires soon\n" == err
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_redacts_license_key_on_failure(
+        self, m_subp_blob, m_rdurl
+    ):
+        """A failing installer's error doesn't contain the key."""
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.side_effect = cc_chef.subp.ProcessExecutionError(
+            cmd=["/tmp/chef-omnibus-install"],
+            exit_code=1,
+            stdout="license: my-license-key\n  invalid\n",
+            stderr="403 for license my-license-key\n",
+        )
+        with pytest.raises(cc_chef.subp.ProcessExecutionError) as e:
+            cc_chef.install_chef_from_omnibus(
+                distro=mock.Mock(), license_key="my-license-key"
+            )
+        assert "my-license-key" not in str(e.value)
+        assert "REDACTED" in e.value.stdout
+        assert "REDACTED" in e.value.stderr
+        assert 1 == e.value.exit_code
+
+    @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
+    def test_install_chef_passes_chef_license_key(self, m_install_omnibus):
+        """install_chef forwards chef_license_key for omnibus installs."""
+        cloud = mock.Mock()
+        cc_chef.install_chef(
+            cloud,
+            {"install_type": "omnibus", "chef_license_key": "my-license-key"},
+        )
+        assert "my-license-key" == (
+            m_install_omnibus.call_args_list[0][1]["license_key"]
+        )
+
 
 @pytest.mark.usefixtures("fake_filesystem")
 class TestChef:
@@ -432,6 +511,22 @@ class TestBootCMDSchema:
             (
                 {"chef": {"node_name": 1}},
                 "chef.node_name: 1 is not of type 'string'",
+            ),
+            (
+                {"chef": {"install_type": "gems"}},
+                "chef: 'chef_license_key' is a required property",
+            ),
+            (
+                {"chef": {"chef_license_key": 1}},
+                "chef.chef_license_key: 1 is not of type 'string'",
+            ),
+            (
+                {"chef": {"chef_license_key": ""}},
+                "chef.chef_license_key: '' does not match",
+            ),
+            (
+                {"chef": {"chef_license_key": "my license key"}},
+                "chef.chef_license_key: 'my license key' does not match",
             ),
             (
                 {"chef": {"omnibus_url": 1}},
