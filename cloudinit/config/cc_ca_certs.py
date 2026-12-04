@@ -62,6 +62,7 @@ DISTRO_FAMILY = {
     "cloudlinux": "rhel",
     "fedora": "rhel",
     "mariner": "rhel",
+    "openeuler": "rhel",
     "opensuse-microos": "opensuse",
     "opensuse-tumbleweed": "opensuse",
     "opensuse-leap": "opensuse",
@@ -148,6 +149,7 @@ def disable_default_ca_certs(distro_name, distro_cfg):
         "amazon",
         "azurelinux",
         "mariner",
+        "openeuler",
         "photon",
         "rhel",
     ]:
