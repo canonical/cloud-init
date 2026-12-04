@@ -69,6 +69,7 @@ DISTRO_FAMILY = {
     "sle_hpc": "opensuse",
     "sle-micro": "opensuse",
     "sles": "opensuse",
+    "suse": "opensuse",
 }
 
 distros = list(DISTRO_FAMILY.keys()) + [
@@ -148,8 +149,16 @@ def disable_default_ca_certs(distro_name, distro_cfg):
         "amazon",
         "azurelinux",
         "mariner",
+        "opensuse",
+        "opensuse-leap",
+        "opensuse-microos",
+        "opensuse-tumbleweed",
         "photon",
         "rhel",
+        "sle_hpc",
+        "sle-micro",
+        "sles",
+        "suse",
     ]:
         remove_default_ca_certs(distro_cfg)
     elif distro_name in [
