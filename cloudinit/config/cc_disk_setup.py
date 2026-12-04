@@ -61,6 +61,7 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
 
     fs_setup = cfg.get("fs_setup")
     if isinstance(fs_setup, list):
+        created_filesystem = False
         LOG.debug("setting up filesystems: %s", str(fs_setup))
         update_fs_setup_devices(fs_setup, alias_to_device)
         for definition in fs_setup:
@@ -71,8 +72,11 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
             try:
                 with performance.Timed("Creating new filesystem"):
                     mkfs(definition)
+                created_filesystem = True
             except Exception as e:
                 util.logexc(LOG, "Failed during filesystem operation\n%s" % e)
+        if created_filesystem:
+            util.udevadm_settle()
 
 
 def update_disk_setup_devices(disk_setup, tformer):
