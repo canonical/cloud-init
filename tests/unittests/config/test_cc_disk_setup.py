@@ -357,6 +357,10 @@ def _fs_setup_partition(partition):
 )
 @mock.patch("cloudinit.config.cc_disk_setup.mkfs", return_value=None)
 @mock.patch("cloudinit.config.cc_disk_setup.subp.subp")
+@mock.patch(
+    "cloudinit.config.cc_disk_setup.subp.which",
+    return_value="/usr/bin/udevadm",
+)
 class TestHandleFsSetup:
     @pytest.mark.parametrize(
         "fs_setup, expected_mkfs, expected_log",
@@ -404,6 +408,7 @@ class TestHandleFsSetup:
     )
     def test_handle_fs_setup(
         self,
+        m_which,
         m_subp,
         m_mkfs,
         m_update,
