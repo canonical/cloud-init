@@ -744,6 +744,34 @@ class TestBasicAuthorizedKeyParse:
                 ],
                 id="all",
             ),
+            pytest.param(
+                "/etc/%%h/keys",
+                "/home/bobby",
+                "bobby",
+                ["/etc/%h/keys"],
+                id="escaped_home",
+            ),
+            pytest.param(
+                "/etc/%%u/keys",
+                "/home/bobby",
+                "bobby",
+                ["/etc/%u/keys"],
+                id="escaped_user",
+            ),
+            pytest.param(
+                "/etc/%%/keys",
+                "/home/bobby",
+                "bobby",
+                ["/etc/%/keys"],
+                id="literal_percent",
+            ),
+            pytest.param(
+                "%h/%u",
+                "/home/%u/%%",
+                "bobby%u%%",
+                ["/home/%u/%%/bobby%u%%"],
+                id="token_like_replacement_values",
+            ),
         ],
     )
     def test_render_authorizedkeysfile_paths(

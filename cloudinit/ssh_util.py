@@ -9,6 +9,7 @@
 import logging
 import os
 import pwd
+import re
 from contextlib import suppress
 from typing import List, Sequence, Tuple
 
@@ -242,14 +243,13 @@ def render_authorizedkeysfile_paths(value, homedir, username):
     # The following tokens are defined: %% is replaced by a literal
     # '%', %h is replaced by the home directory of the user being
     # authenticated and %u is replaced by the username of that user.
-    macros = (("%h", homedir), ("%u", username), ("%%", "%"))
+    macros = {"%h": homedir, "%u": username, "%%": "%"}
     if not value:
         value = "%h/.ssh/authorized_keys"
     paths = value.split()
     rendered = []
     for path in paths:
-        for macro, field in macros:
-            path = path.replace(macro, field)
+        path = re.sub(r"%[%hu]", lambda match: macros[match.group(0)], path)
         if not path.startswith("/"):
             path = os.path.join(homedir, path)
         rendered.append(path)
