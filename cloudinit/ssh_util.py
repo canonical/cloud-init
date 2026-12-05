@@ -409,7 +409,9 @@ def extract_authorized_keys(username, sshd_cfg_file=DEF_SSHD_CFG):
     ssh_dir, pw_ent = users_ssh_info(username)
     default_authorizedkeys_file = os.path.join(ssh_dir, "authorized_keys")
     user_authorizedkeys_file = default_authorizedkeys_file
-    auth_key_fns = []
+    key_paths = "%h/.ssh/authorized_keys"
+    strictmodes = "yes"
+    auth_key_fns = [default_authorizedkeys_file]
     with util.SeLinuxGuard(ssh_dir, recursive=True):
         try:
             ssh_cfg = parse_ssh_config_map(sshd_cfg_file)
