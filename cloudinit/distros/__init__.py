@@ -259,6 +259,8 @@ class Distro(persistence.CloudInitPickleMixin, metaclass=abc.ABCMeta):
     # The children classes should override this with a regex matching
     # their lease file name format
     dhclient_lease_file_regex: Optional[str] = None
+    # whether the distro wants to skip fallback config in some environments
+    disable_fallback_config = False
 
     def __init__(self, name, cfg, paths):
         self._paths = paths
@@ -538,7 +540,24 @@ class Distro(persistence.CloudInitPickleMixin, metaclass=abc.ABCMeta):
         )
 
     def generate_fallback_config(self):
-        return net.generate_fallback_config()
+        """Generate fallback network config
+
+        Disabled when Distro.disable_fallback_netcfg or
+        cloud.cfg system_info:disable_fallback_netcfg is True.
+        """
+        disable_fallback_netcfg = self._cfg.get(
+            "disable_fallback_netcfg", self.disable_fallback_config
+        )
+
+        if not disable_fallback_netcfg:
+            return net.generate_fallback_config()
+
+        LOG.info(
+            "Skipping generating fallback_config as "
+            "disable_fallback_netcfg is: %s",
+            disable_fallback_netcfg,
+        )
+        return None
 
     def apply_network_config(self, netconfig, bring_up=False) -> bool:
         """Apply the network config.
