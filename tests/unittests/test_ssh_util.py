@@ -754,6 +754,31 @@ class TestBasicAuthorizedKeyParse:
         )
 
 
+def test_extract_authorized_keys_with_unreadable_sshd_config(mocker):
+    ssh_dir = "/home/bobby/.ssh"
+    pw_ent = FakePwEnt(pw_name="bobby", pw_dir="/home/bobby")
+    mocker.patch.object(
+        ssh_util, "users_ssh_info", return_value=(ssh_dir, pw_ent)
+    )
+    mocker.patch.object(
+        ssh_util,
+        "parse_ssh_config_map",
+        side_effect=PermissionError("denied"),
+    )
+    m_check_create_path = mocker.patch.object(
+        ssh_util, "check_create_path", return_value=True
+    )
+    mocker.patch.object(ssh_util, "parse_authorized_keys", return_value=[])
+
+    default_authorized_keys = os.path.join(ssh_dir, "authorized_keys")
+    assert (default_authorized_keys, []) == ssh_util.extract_authorized_keys(
+        "bobby"
+    )
+    assert [
+        mock.call("bobby", default_authorized_keys, True)
+    ] == m_check_create_path.call_args_list
+
+
 class TestMultipleSshAuthorizedKeysFile:
     def create_fake_users(
         self,
