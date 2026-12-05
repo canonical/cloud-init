@@ -1390,7 +1390,7 @@ def find_devs_with_freebsd(
     if not criteria:
         return glob.glob("/dev/msdosfs/*") + glob.glob("/dev/iso9660/*")
     if criteria.startswith("LABEL="):
-        label = criteria.lstrip("LABEL=")
+        label = criteria[len("LABEL=") :]
         devlist = [
             p
             for p in ["/dev/msdosfs/" + label, "/dev/iso9660/" + label]
@@ -1412,9 +1412,9 @@ def find_devs_with_netbsd(
     mscdlabel_out = ""
     if criteria:
         if criteria.startswith("LABEL="):
-            label = criteria.lstrip("LABEL=")
+            label = criteria[len("LABEL=") :]
         if criteria.startswith("TYPE="):
-            _type = criteria.lstrip("TYPE=")
+            _type = criteria[len("TYPE=") :]
     out = subp.subp(["sysctl", "-n", "hw.disknames"], rcs=[0])
     for dev in out.stdout.split():
         if label or _type:

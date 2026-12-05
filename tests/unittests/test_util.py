@@ -3018,11 +3018,23 @@ class TestFindDevs:
             (None, ["/dev/msdosfs/EFISYS", "/dev/iso9660/config-2"]),
             ("TYPE=iso9660", ["/dev/iso9660/config-2"]),
             ("TYPE=vfat", ["/dev/msdosfs/EFISYS"]),
+            (
+                "LABEL=BACKUP",
+                ["/dev/msdosfs/BACKUP", "/dev/iso9660/BACKUP"],
+            ),
+            (
+                "LABEL=ALBERT",
+                ["/dev/msdosfs/ALBERT", "/dev/iso9660/ALBERT"],
+            ),
+            ("LABEL=EFI", ["/dev/msdosfs/EFI", "/dev/iso9660/EFI"]),
             ("LABEL_FATBOOT=A_LABEL", []),  # lp: #1841466
         ),
     )
+    @mock.patch("os.path.exists", return_value=True)
     @mock.patch("glob.glob")
-    def test_find_devs_with_freebsd(self, m_glob, criteria, expected_devlist):
+    def test_find_devs_with_freebsd(
+        self, m_glob, m_exists, criteria, expected_devlist
+    ):
         def fake_glob(pattern):
             msdos = ["/dev/msdosfs/EFISYS"]
             iso9660 = ["/dev/iso9660/config-2"]
@@ -3043,6 +3055,9 @@ class TestFindDevs:
             (None, ["/dev/ld0", "/dev/dk0", "/dev/dk1", "/dev/cd0"]),
             ("TYPE=iso9660", ["/dev/cd0"]),
             ("TYPE=vfat", ["/dev/ld0", "/dev/dk0", "/dev/dk1"]),
+            ("LABEL=BACKUP", ["/dev/cd0"]),
+            ("LABEL=ALBERT", ["/dev/cd0"]),
+            ("LABEL=EFI", ["/dev/cd0"]),
             (
                 "LABEL_FATBOOT=A_LABEL",  # lp: #1841466
                 ["/dev/ld0", "/dev/dk0", "/dev/dk1", "/dev/cd0"],
@@ -3051,6 +3066,11 @@ class TestFindDevs:
     )
     @mock.patch("cloudinit.subp.subp")
     def test_find_devs_with_netbsd(self, m_subp, criteria, expected_devlist):
+        label = (
+            criteria.split("=", 1)[1]
+            if criteria and criteria.startswith("LABEL=")
+            else "config-2"
+        )
         side_effect_values = [
             SubpResult("ld0 dk0 dk1 cd0", ""),
             SubpResult(
@@ -3076,7 +3096,7 @@ class TestFindDevs:
             ),
             SubpResult(
                 "track (ctl=4) at sector 0\n"
-                'ISO filesystem, label "config-2", '
+                f'ISO filesystem, label "{label}", '
                 "creation time: 2020/03/31 17:29\n"
                 "adding as 'a'\n",
                 "",
