@@ -159,10 +159,20 @@ class SocketSync:
         # the returned message will be executed in a subshell
         # hardcode this message rather than sending a more informative message
         # to avoid having to sanitize inputs (to prevent escaping the shell)
-        sock.sendall(
-            f"echo '{message}'; exit {self.systemd_exit_code};".encode()
-        )
-        sock.close()
+        try:
+            sock.sendall(
+                f"echo '{message}'; exit {self.systemd_exit_code};".encode()
+            )
+        except (BrokenPipeError, ConnectionResetError) as e:
+            # The stage's shim is gone, for example because it was stopped
+            # by an early reboot. Nobody is left to notify.
+            LOG.warning(
+                "Failed to notify completion of %s stage over socket: %s",
+                self.stage,
+                e,
+            )
+        finally:
+            sock.close()
 
         # suppress exception - the exception was logged and the init system
         # notified of stage completion (and the exception received as a status

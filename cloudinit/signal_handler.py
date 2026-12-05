@@ -11,7 +11,7 @@ import signal
 import sys
 import types
 from io import StringIO
-from typing import Callable, Dict, Final, Union
+from typing import Callable, Dict, Final, Optional, Union
 
 from cloudinit import version as vr
 from cloudinit.log import log_util
@@ -25,6 +25,19 @@ SIGNALS: Final[Dict[int, str]] = {
     signal.SIGTERM: "Cloud-init %(version)s received SIGTERM, exiting",
     signal.SIGABRT: "Cloud-init %(version)s received SIGABRT, exiting",
 }
+
+# Name of the exit signal handled by _handle_exit(), if any.
+_exit_signal: Optional[str] = None
+
+
+def exit_signal() -> Optional[str]:
+    """Return the name of the exit signal received, or None.
+
+    status_wrapper() turns the SystemExit raised by _handle_exit() into a
+    normal stage return, so a caller which runs several stages in one
+    process must check this before it starts the next stage.
+    """
+    return _exit_signal
 
 
 def inspect_handler(sig: Union[int, Callable, None]) -> None:
@@ -62,8 +75,10 @@ def _pprint_frame(frame, depth, max_depth, contents):
 
 
 def _handle_exit(signum, frame):
+    global _exit_signal
     # in practice we always receive a Signals object but int is possible
     name = signum.name if isinstance(signum, signal.Signals) else signum
+    _exit_signal = str(name)
     contents = StringIO(SIG_MESSAGE.format(vr.version_string(), name))
     _pprint_frame(frame, 1, BACK_FRAME_TRACE_DEPTH, contents)
     log_util.multi_log(
