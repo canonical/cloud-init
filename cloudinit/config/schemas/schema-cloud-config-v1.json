@@ -1436,12 +1436,22 @@
               "description": "Specify a list of initial attributes used by the cookbooks."
             },
             "install_type": {
-              "type": "string",
               "default": "packages",
-              "enum": [
-                "packages",
-                "gems",
-                "omnibus"
+              "oneOf": [
+                {
+                  "enum": [
+                    "gems",
+                    "omnibus"
+                  ]
+                },
+                {
+                  "deprecated": true,
+                  "deprecated_version": "26.3",
+                  "deprecated_description": "Use of ``packages`` for this value is deprecated. Use ``omnibus`` instead.",
+                  "enum": [
+                    "packages"
+                  ]
+                }
               ],
               "description": "The type of installation for chef. It can be one of the following values:\n- ``packages``\n- ``gems``\n- ``omnibus``"
             },

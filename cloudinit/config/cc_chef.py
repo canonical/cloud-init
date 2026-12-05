@@ -15,7 +15,14 @@ import os
 import shutil
 from typing import List
 
-from cloudinit import subp, temp_utils, templater, url_helper, util
+from cloudinit import (
+    lifecycle,
+    subp,
+    temp_utils,
+    templater,
+    url_helper,
+    util,
+)
 from cloudinit.cloud import Cloud
 from cloudinit.config import Config
 from cloudinit.config.schema import MetaSchema
@@ -341,6 +348,14 @@ def install_chef(cloud: Cloud, chef_cfg):
         run = util.get_cfg_option_bool(chef_cfg, "exec", default=True)
     elif install_type == "packages":
         # This will install and run the chef-client from packages
+        lifecycle.deprecate(
+            deprecated="Chef 'install_type' value 'packages'",
+            deprecated_version="26.3",
+            extra_message="Use 'omnibus' instead.",
+            # Accelerated schedule because distributions no longer
+            # package chef.
+            schedule=1,
+        )
         cloud.distro.install_packages(["chef"])
     elif install_type == "omnibus":
         omnibus_version = util.get_cfg_option_str(chef_cfg, "omnibus_version")

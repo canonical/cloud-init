@@ -1,7 +1,7 @@
 cc_chef:
   description: |
-    This module enables Chef to be installed (from packages, gems, or from
-    omnibus). Before this occurs, Chef configuration is written to disk
+    This module enables Chef to be installed (from gems or from omnibus).
+    Before this occurs, Chef configuration is written to disk
     (``validation.pem``, ``client.pem``, ``firstboot.json``, ``client.rb``),
     and required directories are created (``/etc/chef`` and ``/var/log/chef``
     and so on).
