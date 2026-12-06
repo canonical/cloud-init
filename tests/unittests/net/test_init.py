@@ -778,6 +778,22 @@ class TestGetInterfaceMAC:
             interface_names
         )
 
+    @mock.patch("cloudinit.net.get_interfaces")
+    def test_get_interfaces_by_mac_ignores_duplicate_virtual_macs(
+        self, m_get_interfaces
+    ):
+        # Duplicate addresses on driverless virtual devices are not fatal.
+        m_get_interfaces.return_value = [
+            ("gre_xx", "c0:00:02:01", None, None),
+            ("gre_yy", "c0:00:02:01", None, None),
+            ("eth0", "aa:bb:cc:dd:ee:ff", "virtio_net", "0x1"),
+        ]
+
+        assert net.get_interfaces_by_mac_on_linux() == {
+            "c0:00:02:01": "gre_xx",
+            "aa:bb:cc:dd:ee:ff": "eth0",
+        }
+
 
 class TestInterfaceHasOwnMAC:
     @pytest.fixture(autouse=True)
