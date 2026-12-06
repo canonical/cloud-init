@@ -9,6 +9,7 @@
 import logging
 import os
 import pwd
+import re
 from contextlib import suppress
 from typing import List, Sequence, Tuple
 
@@ -517,18 +518,17 @@ def parse_ssh_config_lines(lines) -> List[SshdConfigLine]:
         if not line or line.startswith("#"):
             ret.append(SshdConfigLine(line))
             continue
+        # Keywords and arguments may be separated by whitespace or by
+        # optional whitespace and exactly one equals sign.
         try:
-            key, val = line.split(None, 1)
+            key, val = re.split(r"\s*=\s*|\s+", line, maxsplit=1)
         except ValueError:
-            try:
-                key, val = line.split("=", 1)
-            except ValueError:
-                LOG.debug(
-                    'sshd_config: option "%s" has no key/value pair,'
-                    " skipping it",
-                    line,
-                )
-                continue
+            LOG.debug(
+                'sshd_config: option "%s" has no key/value pair,'
+                " skipping it",
+                line,
+            )
+            continue
         ret.append(SshdConfigLine(line, key, val))
     return ret
 
