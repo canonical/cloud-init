@@ -6,8 +6,9 @@ cc_growpart:
     make use of the extra space.
 
     Note that this only works if the partition to be resized is the last one
-    on a disk with classic partitioning scheme (MBR, BSD, GPT). LVM, Btrfs and
-    ZFS have no such restrictions.
+    on a disk with classic partitioning scheme (MBR, BSD, GPT). Btrfs and ZFS
+    have no such restrictions. Non-encrypted mapped devices, such as LVM
+    logical volumes, are not resized by this module.
 
     The devices on which to run growpart are specified as a list under the
     ``devices`` key.
