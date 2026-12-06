@@ -103,6 +103,24 @@ below. It will log all messages of priority ``DEBUG`` or higher to both
 For additional information about configuring Python's logging module, please
 see the documentation for `python logging config`_.
 
+Custom log levels
+=================
+
+Cloud-init provides these custom log levels for development and
+diagnostics:
+
+``TRACE`` (5)
+   A level below ``DEBUG`` (10) for detailed diagnostic information. Use
+   ``LOG.trace()`` for especially verbose diagnostics. Trace messages are
+   filtered out by the default ``DEBUG`` logger and handler configuration.
+   To record them, set both the logger and the relevant handler levels to
+   ``TRACE``.
+
+``DEPRECATED`` (35)
+   A level between ``WARNING`` (30) and ``ERROR`` (40) for deprecation
+   notices. Use ``cloudinit.lifecycle.deprecate()`` for new deprecation
+   notices; it selects the appropriate level and deduplicates messages.
+
 Security events
 ===============
 
