@@ -186,7 +186,10 @@ apt:
 #   not-set: no changes made
 byobu_by_default: system
 
-# disable ssh access as root.
+# disable root ssh logins for keys provided by the datasource or
+# ssh_authorized_keys by applying disable_root_opts to those entries in
+# /root/.ssh/authorized_keys. This does not set PermitRootLogin in the
+# SSH server configuration or disable unrelated pre-existing keys.
 # if you want to be able to ssh in to the system as the root user
 # rather than as the 'ubuntu' user, then you must set this to false
 # default: true

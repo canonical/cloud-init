@@ -15,8 +15,12 @@ cc_ssh:
        See the ``cc_set_passwords`` module documentation to enable/disable SSH
        password authentication.
 
-    Root login can be enabled/disabled using the ``disable_root`` config key.
-    Root login options can be manually specified with ``disable_root_opts``.
+    When ``disable_root`` is true, cloud-init applies
+    ``disable_root_opts`` to root's authorized keys from the datasource
+    or ``ssh_authorized_keys``. By default, these options disable SSH
+    login using those keys. This does not set ``PermitRootLogin`` in the
+    SSH server configuration or disable unrelated keys that are already
+    present in root's ``authorized_keys``.
 
     Supported public key types for the ssh_authorized_keys are:
 

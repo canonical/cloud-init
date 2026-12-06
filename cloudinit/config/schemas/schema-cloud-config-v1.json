@@ -3419,7 +3419,7 @@
         "disable_root": {
           "type": "boolean",
           "default": true,
-          "description": "Disable root login. Default: ``true``."
+          "description": "Disable root SSH login for keys from the datasource or ``ssh_authorized_keys`` by applying ``disable_root_opts`` to those entries in root's ``authorized_keys``. This does not set ``PermitRootLogin`` in the SSH server configuration or disable unrelated pre-existing keys. Default: ``true``."
         },
         "disable_root_opts": {
           "type": "string",
