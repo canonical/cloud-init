@@ -5554,6 +5554,7 @@ class TestGetInterfacesByMac:
         return ib_hwaddr.get(name, {}).get(ethernet_format)
 
     def test_raise_exception_on_duplicate_macs(self, mocks):
+        self.data["drivers"]["enp0s1"] = "virtio_net"
         self.data["macs"]["bridge1-nic"] = self.data["macs"]["enp0s1"]
         pytest.raises(RuntimeError, net.get_interfaces_by_mac)
 

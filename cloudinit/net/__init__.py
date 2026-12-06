@@ -1022,9 +1022,24 @@ def get_interfaces_by_mac_on_linux() -> dict:
 
     Bridges and any devices that have a 'stolen' mac are excluded."""
     ret: dict = {}
+    devices_without_device_info = set()
 
     for name, mac, driver, _devid in get_interfaces():
+        if driver is None and _devid is None:
+            devices_without_device_info.add(name)
         if mac in ret:
+            if (
+                name in devices_without_device_info
+                and ret[mac] in devices_without_device_info
+            ):
+                LOG.debug(
+                    "Ignoring duplicate macs from '%s' and '%s' on "
+                    "devices without a driver or device ID.",
+                    name,
+                    ret[mac],
+                )
+                continue
+
             # This is intended to be a short-term fix of LP: #1997922
             # Long term, we should better handle configuration of virtual
             # devices where duplicate MACs are expected early in boot if
