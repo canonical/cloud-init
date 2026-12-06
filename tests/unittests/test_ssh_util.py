@@ -470,6 +470,16 @@ class TestParseSSHConfig:
             pytest.param("Foo Bar", "foo", "Bar", id="upper-case"),
             pytest.param("foo=bar", "foo", "bar", id="lower-case-with-equals"),
             pytest.param("Foo=bar", "foo", "bar", id="upper-case-with-equals"),
+            pytest.param("foo = bar", "foo", "bar", id="spaced-equals"),
+            pytest.param("foo =bar", "foo", "bar", id="space-before-equals"),
+            pytest.param("foo= bar", "foo", "bar", id="space-after-equals"),
+            pytest.param("foo\t=\tbar", "foo", "bar", id="tabbed-equals"),
+            pytest.param(
+                "AuthorizedKeysFile=.ssh/a .ssh/b",
+                "authorizedkeysfile",
+                ".ssh/a .ssh/b",
+                id="equals-with-whitespace-in-value",
+            ),
         ],
     )
     def test_case_config(
