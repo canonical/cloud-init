@@ -65,6 +65,9 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         import_ids = []
         if user_cfg["default"]:
             import_ids = util.get_cfg_option_list(cfg, "ssh_import_id", [])
+            import_ids += util.get_cfg_option_list(
+                user_cfg, "ssh_import_id", []
+            )
         else:
             try:
                 import_ids = user_cfg["ssh_import_id"]

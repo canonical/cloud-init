@@ -78,6 +78,56 @@ class TestHandleSshImportIDs:
         cc_ssh_import_id.handle("name", cfg, cloud, [])
         assert log in caplog.text
 
+    @pytest.mark.parametrize(
+        "cfg,expected_calls",
+        (
+            (
+                {
+                    "user": {
+                        "name": "dave",
+                        "ssh_import_id": ["lp:user"],
+                    }
+                },
+                [mock.call(["lp:user"], "dave")],
+            ),
+            (
+                {
+                    "ssh_import_id": ["lp:top"],
+                    "user": {
+                        "name": "dave",
+                        "ssh_import_id": ["lp:user"],
+                    },
+                },
+                [mock.call(["lp:top", "lp:user"], "dave")],
+            ),
+            (
+                {
+                    "ssh_import_id": ["lp:top"],
+                    "user": {"name": "dave"},
+                },
+                [mock.call(["lp:top"], "dave")],
+            ),
+            (
+                {
+                    "users": [
+                        {"name": "bob", "ssh_import_id": ["lp:bob"]},
+                    ]
+                },
+                [mock.call(["lp:bob"], "bob")],
+            ),
+        ),
+    )
+    def test_import_ids_from_user_config(self, cfg, expected_calls, mocker):
+        mocker.patch(
+            MODPATH + "subp.which",
+            return_value="/usr/bin/ssh-import-id",
+        )
+        import_ssh_ids = mocker.patch(MODPATH + "import_ssh_ids")
+
+        cc_ssh_import_id.handle("name", cfg, get_cloud("ubuntu"), [])
+
+        assert import_ssh_ids.call_args_list == expected_calls
+
     @mock.patch(MODPATH + "pwd.getpwnam")
     @mock.patch(MODPATH + "subp.subp")
     @mock.patch(MODPATH + "subp.which")
