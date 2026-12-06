@@ -6,14 +6,10 @@ Config drive
 The configuration drive datasource supports the `OpenStack`_ configuration
 drive disk.
 
-By default, ``cloud-init`` *always* considers this source to be a
-fully-fledged datasource. Instead, the typical behavior is to assume it is
-really only present to provide networking information. ``Cloud-init`` will
-copy the network information, apply it to the system, and then continue on.
-The "full" datasource could then be found in the EC2 instance metadata service.
-If this is not the case then the files contained on the located drive must
-provide equivalents to what the EC2 instance metadata service would provide
-(which is typical of the version 2 support listed below).
+By default, ``cloud-init`` considers this source to be a fully-fledged
+datasource. The files contained on the located drive must provide equivalents
+to what the EC2 instance metadata service would provide (which is typical of
+the version 2 support listed below).
 
 .. note::
    See `the config drive extension`_ and `meta-data introduction`_ in the
@@ -80,22 +76,25 @@ Keys and values
 ``Cloud-init``'s behaviour can be modified by keys found in the
 :file:`meta.js` (version 1 only) file in the following ways.
 
-``ds-mode``
------------
+``dsmode``
+----------
 
 ::
 
    dsmode:
-     values: local, net, pass
-     default: pass
+     values: disabled, local, net
+     default: net
 
-This is what indicates if config drive is a final datasource or not. By
-default it is 'pass', meaning this datasource should not be read. Set it to
-'local' or 'net' to stop ``cloud-init`` from continuing to search for other
-datasources after network config.
+This indicates whether config drive is a final datasource. By default,
+``dsmode`` is ``net``, and ``cloud-init`` reads config drive as a full
+datasource. Set it to ``disabled`` to skip this datasource and continue
+searching for another one.
 
-The difference between 'local' and 'net' is that local will not require
-networking to be up before user-data actions are run.
+For version 1, set ``dsmode`` in :file:`meta.js`. For version 2, set it in
+the ``meta`` object in :file:`meta_data.json`.
+
+The difference between ``local`` and ``net`` is that ``local`` will not
+require networking to be up before user-data actions are run.
 
 ``instance-id``
 ---------------
