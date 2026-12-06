@@ -3,6 +3,15 @@
 Module reference
 ****************
 
+What is a module?
+=================
+
+Cloud-init modules implement features that process :ref:`cloud-config
+<user_data_formats-cloud_config>` user data. Most modules are configured
+using a single top-level cloud-config key, such as ``runcmd``, and run during
+one of cloud-init's :ref:`boot stages<boot_stages>`. Some older modules use
+multiple top-level keys.
+
 Deprecation schedule and versions
 =================================
 
