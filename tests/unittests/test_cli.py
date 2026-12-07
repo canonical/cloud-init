@@ -11,8 +11,9 @@ from unittest import mock
 
 import pytest
 
-from cloudinit import helpers
+from cloudinit import helpers, net
 from cloudinit.cmd import main as cli
+from cloudinit.subp import ProcessExecutionError
 from tests.unittests import helpers as test_helpers
 
 M_PATH = "cloudinit.cmd.main."
@@ -369,6 +370,41 @@ class TestCLI:
 
         assert m_sub_main.call_args_list[3][0][0].subcommand == "modules"
         assert m_sub_main.call_args_list[3][0][0].mode == "final"
+
+    @pytest.mark.parametrize(
+        "init_local_lookup",
+        [
+            pytest.param(
+                ProcessExecutionError(stderr="database connection failed"),
+                id="ovs_down",
+            ),
+            pytest.param(("", ""), id="bridge_not_created"),
+        ],
+    )
+    def test_all_stages_recheck_ovs_internal_interfaces(
+        self, mocker, fake_socket, init_local_lookup
+    ):
+        """Open vSwitch coming up after init-local is seen by later stages."""
+        mocker.patch("cloudinit.cmd.main.os.isatty", return_value=True)
+        mocker.patch("cloudinit.cmd.main.sys.stdin.fileno")
+        mocker.patch("cloudinit.cmd.main.socket.sd_notify")
+        mocker.patch("cloudinit.cmd.main.socket.os.makedirs")
+        mocker.patch("cloudinit.cmd.main.socket.os.remove")
+        m_subp = mocker.patch(
+            "cloudinit.net.subp.subp",
+            side_effect=[init_local_lookup] + [("br-test\n", "")] * 3,
+        )
+        seen = []
+
+        def sub_main(_args, _parser):
+            seen.append(net.get_ovs_internal_interfaces())
+            return 0
+
+        mocker.patch("cloudinit.cmd.main.sub_main", side_effect=sub_main)
+
+        self._call_main(["cloud-init", "--all-stages"])
+        assert [[], ["br-test"], ["br-test"], ["br-test"]] == seen
+        assert 4 == m_subp.call_count
 
 
 class TestSignalHandling:
