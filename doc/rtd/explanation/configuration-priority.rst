@@ -44,6 +44,8 @@ From highest priority to lowest, image configuration sources are:
 
 - **Runtime config**: Machine-generated :file:`/run/cloud-init/cloud.cfg`. Do
   not write to this file.
+- **Environment config**: The file named by the ``CLOUD_CFG`` variable in
+  the environment of the ``cloud-init`` process.
 - **Configuration directory**: Anything defined in :file:`/etc/cloud/cloud.cfg`
   and :file:`/etc/cloud/cloud.cfg.d/*.cfg`.
 - **Hardcoded config** Config_ that lives within the source of ``cloud-init``
