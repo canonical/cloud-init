@@ -18,7 +18,7 @@ report the current status of cloud-init.
 .. code-block:: shell-session
 
     $ cloud-init status
-    "done"
+    status: done
 
 Cloud-init's extended status
 ----------------------------
