@@ -8,6 +8,13 @@ cloud-config YAML "dictionaries" provided as user-data are handled when there
 are multiple YAML files to be merged together (e.g., when performing an
 #include).
 
+.. note::
+   Merge algorithms do not operate across configuration types. User-data
+   sections can be merged with each other, and :file:`conf.d` YAML files can
+   be merged with each other, but user-data is not merged with
+   :file:`conf.d` configuration. Instead, user-data overwrites
+   :file:`conf.d` configuration without merging.
+
 For example merging these two configurations:
 
 .. code-block:: yaml
@@ -172,10 +179,6 @@ config for ``cloud-init``) was also changed to use this mechanism, to take
 advantage of the full benefits (and customization) here as well. Other places
 that used the previous merging are also, similarly, now extensible (meta-data
 merging, for example).
-
-Note, however, that merge algorithms are not used *across* configuration types.
-As was the case before merging was implemented, user-data will overwrite
-:file:`'conf.d'` configuration without merging.
 
 Example cloud-config
 ====================
