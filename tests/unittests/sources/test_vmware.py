@@ -294,6 +294,60 @@ class TestDataSourceVMware:
 
     @mock.patch("cloudinit.netinfo.route_info")
     @mock.patch("cloudinit.netinfo.netdev_info")
+    def test_get_default_ip_addrs_ignores_link_local_ipv6(
+        self,
+        m_netdev_info,
+        m_route_info,
+    ):
+        m_route_info.return_value = {
+            "ipv4": [VMW_IPV4_ROUTEINFO],
+            "ipv6": [VMW_IPV6_ROUTEINFO],
+        }
+        m_netdev_info.return_value = generate_test_netdev_data(
+            ipv4=[VMW_IPV4_NETDEV_ADDR],
+            ipv6=[
+                {
+                    "ip": "fe80::216:3eff:fe16:db54/64",
+                    "scope6": "link",
+                },
+                VMW_IPV6_NETDEV_ADDR,
+            ],
+        )
+
+        ipv4, ipv6 = DataSourceVMware.get_default_ip_addrs()
+
+        assert ipv4 == "10.85.130.116"
+        assert ipv6 == "fd42:baa2:3dd:17a:216:3eff:fe16:db54/64"
+
+    @mock.patch("cloudinit.netinfo.route_info")
+    @mock.patch("cloudinit.netinfo.netdev_info")
+    def test_get_default_ip_addrs_ipv4_fallback_ignores_link_local_ipv6(
+        self,
+        m_netdev_info,
+        m_route_info,
+    ):
+        m_route_info.return_value = {
+            "ipv4": [VMW_IPV4_ROUTEINFO],
+            "ipv6": [],
+        }
+        m_netdev_info.return_value = generate_test_netdev_data(
+            ipv4=[VMW_IPV4_NETDEV_ADDR],
+            ipv6=[
+                VMW_IPV6_NETDEV_ADDR,
+                {
+                    "ip": "fe80::216:3eff:fe16:db54/64",
+                    "scope6": "link",
+                },
+            ],
+        )
+
+        ipv4, ipv6 = DataSourceVMware.get_default_ip_addrs()
+
+        assert ipv4 == "10.85.130.116"
+        assert ipv6 == "fd42:baa2:3dd:17a:216:3eff:fe16:db54/64"
+
+    @mock.patch("cloudinit.netinfo.route_info")
+    @mock.patch("cloudinit.netinfo.netdev_info")
     def test_get_default_ip_addrs_multiaddr(
         self,
         m_netdev_info,

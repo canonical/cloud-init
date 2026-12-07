@@ -972,8 +972,7 @@ def get_default_ip_addrs():
     Returns the default IPv4 and IPv6 addresses based on the device(s) used for
     the default route. Please note that None may be returned for either address
     family if that family has no default route or if there are multiple
-    addresses associated with the device used by the default route for a given
-    address.
+    usable addresses associated with the device used by the default route.
     """
 
     # Get ipv4 and ipv6 interfaces associated with default routes
@@ -993,6 +992,14 @@ def get_default_ip_addrs():
     ipv4 = None
     ipv6 = None
     netdev = netinfo.netdev_info()
+    # Ignore addresses that should not be advertised before deciding whether
+    # an interface has a single usable IPv6 address.
+    for dev in netdev.values():
+        dev["ipv6"] = [
+            addr
+            for addr in dev["ipv6"]
+            if is_valid_ip_addr(addr.get("ip", "").partition("/")[0])
+        ]
     if ipv4_if in netdev:
         addrs = netdev[ipv4_if]["ipv4"]
         if len(addrs) > 1:
