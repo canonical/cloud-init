@@ -2548,6 +2548,17 @@
                 "type": "string"
               }
             },
+            "allowed_exit_codes": {
+              "type": "array",
+              "description": "A list of ``puppet agent`` exit codes to treat as success when **exec** is ``true``. The default accepts both an unchanged run and a successful run that applied changes. The default **exec_args** value of ``--test`` implies ``--detailed-exitcodes``, which uses ``4`` and ``6`` to report resource failures; add those codes to tolerate resource failures. Default: ``[0, 2]``.",
+              "items": {
+                "type": "integer"
+              },
+              "default": [
+                0,
+                2
+              ]
+            },
             "start_service": {
               "type": "boolean",
               "default": true,

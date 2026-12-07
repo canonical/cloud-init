@@ -313,7 +313,7 @@ class TestPuppetHandle:
         ]
         assert expected_calls == m_man_puppet.call_args_list
         assert [
-            mock.call(["puppet", "agent", "--test"], capture=False)
+            mock.call(["puppet", "agent", "--test"], rcs=[0, 2], capture=False)
         ] in m_subp.call_args_list
 
     @mock.patch("cloudinit.config.cc_puppet.subp.subp", return_value=("", ""))
@@ -357,6 +357,7 @@ class TestPuppetHandle:
         assert [
             mock.call(
                 ["puppet", "agent", "--onetime", "--detailed-exitcodes"],
+                rcs=[0, 2],
                 capture=False,
             )
         ] in m_subp.call_args_list
@@ -378,6 +379,27 @@ class TestPuppetHandle:
         assert [
             mock.call(
                 ["puppet", "agent", "--onetime", "--detailed-exitcodes"],
+                rcs=[0, 2],
+                capture=False,
+            )
+        ] in m_subp.call_args_list
+
+    @mock.patch("cloudinit.config.cc_puppet.subp.subp", return_value=("", ""))
+    def test_puppet_runs_with_custom_allowed_exit_codes(
+        self, m_subp, m_man_puppet
+    ):
+        """Pass configured successful exit codes to the Puppet agent."""
+        cfg = {
+            "puppet": {
+                "exec": True,
+                "allowed_exit_codes": [0, 2, 4, 6],
+            }
+        }
+        cc_puppet.handle("notimportant", cfg, get_cloud(), None)
+        assert [
+            mock.call(
+                ["puppet", "agent", "--test"],
+                rcs=[0, 2, 4, 6],
                 capture=False,
             )
         ] in m_subp.call_args_list
@@ -550,6 +572,15 @@ class TestPuppetSchema:
                     }
                 },
                 None,
+            ),
+            ({"puppet": {"allowed_exit_codes": [0, 2, 4, 6]}}, None),
+            (
+                {"puppet": {"allowed_exit_codes": ["2"]}},
+                r"is not of type .integer.",
+            ),
+            (
+                {"puppet": {"allowed_exit_codes": 2}},
+                r"is not of type .array.",
             ),
             # Invalid package
             (
