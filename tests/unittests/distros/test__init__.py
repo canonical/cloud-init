@@ -1,6 +1,7 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
 import os
+import stat
 from unittest import mock
 
 import pytest
@@ -531,6 +532,25 @@ class TestDistro:
             assert "/tmp" == tmp_path
         else:
             assert "/usr_lib_exec/cloud-init/clouddir" == tmp_path
+
+
+@pytest.mark.parametrize("existing_mode", [None, 0o1777])
+@mock.patch(M_PATH + "util.has_mount_opt", return_value=True)
+@mock.patch(M_PATH + "temp_utils.get_tmp_ancestor", return_value="/noexec")
+def test_noexec_tmp_exec_path_is_private(
+    m_get_tmp_ancestor, m_has_mount_opt, existing_mode, tmp_path
+):
+    distro = distros.fetch("ubuntu")("ubuntu", {}, None)
+    distro.usr_lib_exec = str(tmp_path)
+    fallback_dir = tmp_path / "cloud-init" / "clouddir"
+    if existing_mode is not None:
+        fallback_dir.mkdir(parents=True)
+        fallback_dir.chmod(existing_mode)
+
+    tmp_exec_path = distro.get_tmp_exec_path()
+
+    assert str(fallback_dir) == tmp_exec_path
+    assert 0o700 == stat.S_IMODE(fallback_dir.stat().st_mode)
 
 
 @pytest.mark.parametrize(

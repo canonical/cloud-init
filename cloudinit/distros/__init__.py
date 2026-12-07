@@ -1526,7 +1526,11 @@ class Distro(persistence.CloudInitPickleMixin, metaclass=abc.ABCMeta):
         tmp_dir = temp_utils.get_tmp_ancestor(needs_exe=True)
         if not util.has_mount_opt(tmp_dir, "noexec"):
             return tmp_dir
-        return os.path.join(self.usr_lib_exec, "cloud-init", "clouddir")
+        fallback_dir = os.path.join(
+            self.usr_lib_exec, "cloud-init", "clouddir"
+        )
+        util.ensure_dir(fallback_dir, mode=0o700)
+        return fallback_dir
 
     def do_as(self, command: list, user: str, cwd: str = "", **kwargs):
         """
