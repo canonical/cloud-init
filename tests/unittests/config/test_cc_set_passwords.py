@@ -173,6 +173,46 @@ class TestSetPasswordsHandle:
         for i, val in enumerate(*first_arg):
             assert valid_hashed_pwds[i] == ":".join(val)
 
+    @pytest.mark.parametrize(
+        "password,expected_hashed",
+        (
+            # $2y$ and $6$ hashes are covered by
+            # test_handle_on_chpasswd_list_parses_common_hashes
+            ("$1$abcdefgh$ijklmnopqrstuvwxyz0123456789", True),
+            ("$2b$12$abcdefghijklmnopqrstuv", True),
+            ("$5$abcdefgh$ijklmnopqrstuvwxyz0123456789", True),
+            ("$7$abcdefgh$ijklmnopqrstuvwxyz0123456789", True),
+            ("$y$j9T$abcdefgh$ijklmnopqrstuvwxyz0123456789", True),
+            ("plain-text-password", False),
+            ("$100$bill", False),
+        ),
+    )
+    @mock.patch(f"{MODPATH}subp.subp")
+    def test_handle_on_chpasswd_list_detects_crypt_hashes(
+        self, _m_subp, password, expected_hashed, caplog
+    ):
+        """Pass only crypt(3) hashes to chpasswd as hashed passwords."""
+        cloud = get_cloud()
+        cfg = {"chpasswd": {"list": [f"ubuntu:{password}"]}}
+        with mock.patch.object(setpass.Distro, "chpasswd") as chpasswd:
+            setpass.handle("IGNORED", cfg=cfg, cloud=cloud, args=[])
+        if expected_hashed:
+            assert "Setting hashed password for ['ubuntu']" in caplog.text
+        assert chpasswd.call_args.kwargs["hashed"] is expected_hashed
+
+    @mock.patch(f"{MODPATH}subp.subp")
+    def test_handle_on_chpasswd_list_ignores_blank_lines(
+        self, _m_subp, caplog
+    ):
+        """Skip blank lines in a multiline chpasswd list."""
+        cloud = get_cloud()
+        hashed = "$6$5hOurLPO$naywm3Ce0UlmZg9gG2Fl9acWCVEoakMMC7dR52qSD"
+        cfg = {"chpasswd": {"list": f"ubuntu:{hashed}\n\nroot:{hashed}\n"}}
+        with mock.patch.object(setpass.Distro, "chpasswd") as chpasswd:
+            setpass.handle("IGNORED", cfg=cfg, cloud=cloud, args=[])
+        assert "Setting hashed password for ['ubuntu', 'root']" in caplog.text
+        assert chpasswd.call_args.kwargs["hashed"] is True
+
     @mock.patch(f"{MODPATH}subp.subp")
     def test_handle_on_chpasswd_users_parses_common_hashes(
         self, _m_subp, caplog
