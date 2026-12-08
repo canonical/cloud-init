@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import time
+from collections import defaultdict
 from typing import Callable, Dict, List, Optional, Tuple
 
 from cloudinit import performance, subp, util
@@ -1111,13 +1112,15 @@ def _filter_duplicate_macs(interfaces: List[Interface]) -> List[Interface]:
     Collisions the rules do not resolve are left for callers to handle. The
     original order is kept.
     """
-    by_mac: Dict[str, List[Interface]] = {}
+    by_mac: Dict[str, List[Interface]] = defaultdict(list)
     for iface in interfaces:
-        by_mac.setdefault(iface[1], []).append(iface)
+        by_mac[iface[1]].append(iface)
 
     kept: List[Interface] = []
     for mac, candidates in by_mac.items():
         for rule in _MAC_COLLISION_RULES:
+            if len(candidates) < 2:
+                break
             candidates = rule(mac, candidates)
         kept.extend(candidates)
     return [iface for iface in interfaces if iface in kept]
