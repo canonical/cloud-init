@@ -1,0 +1,242 @@
+From 553b3ee63f42c1b8e9372301847e783e09f5fbed Mon Sep 17 00:00:00 2001
+From: Chad Smith <chad.smith@canonical.com>
+Date: Mon, 7 Dec 2026 12:44:03 -0700
+Subject: [PATCH] feat(sources): redact 'ds' key from instance-data.json for
+ non-root users
+
+The entire datasource-crawled metadata scoped under the 'ds' key may
+contain sensitive content such as security credentials and user-data
+which the cloud exposed only to this instance. Add 'ds' to
+DataSource.sensitive_metadata_keys so the world-readable
+/run/cloud-init/instance-data.json is written with the whole 'ds' key
+redacted for non-root users.
+
+Root users are unaffected: unredacted content remains available in the
+root-only /run/cloud-init/instance-data-sensitive.json (mode 0600) and
+via `sudo cloud-init query`, and jinja template rendering during boot
+continues to source the sensitive file.
+
+Update docs describing instance-data 'ds' visibility
+
+Credit: Kakeru Oi (GH: Martian028)
+Credit: Shogo Fukuoka (GH: mozqnet)
+
+CVE-2026-122155
+---
+ cloudinit/sources/__init__.py                 |  4 +-
+ doc/rtd/explanation/instancedata.rst          | 22 ++++++----
+ doc/rtd/reference/cli.rst                     |  5 +--
+ doc/rtd/reference/datasources/lxd.rst         | 10 ++---
+ .../datasources/test_lxd_discovery.py         |  1 -
+ tests/unittests/sources/test_init.py          | 41 ++++++-------------
+ 6 files changed, 34 insertions(+), 49 deletions(-)
+
+--- a/cloudinit/sources/__init__.py
++++ b/cloudinit/sources/__init__.py
+@@ -315,9 +315,7 @@ class DataSource(CloudInitPickleMixin, m
+         "user_data",
+         "vendordata",
+         "vendor-data",
+-        # Provide ds/vendor_data to avoid redacting top-level
+-        #  "vendor_data": {enabled: True}
+-        "ds/vendor_data",
++        "ds",
+     )
+ 
+     # True on datasources that may not see hotplugged devices reflected
+--- a/doc/rtd/explanation/instancedata.rst
++++ b/doc/rtd/explanation/instancedata.rst
+@@ -83,7 +83,9 @@ Sensitive data such as user passwords ma
+ ``Cloud-init`` separates this sensitive data such that is it only readable by
+ root. In the case that a non-root user attempts to read sensitive
+ ``instance-data``, they will receive redacted data or the same warnings and
+-text that occur if a variable does not exist.
++text that occur if a variable does not exist. All datasource-crawled metadata
++scoped under the ``ds`` key is considered sensitive, so the whole ``ds`` key
++is redacted from ``instance-data`` for non-root users.
+ 
+ Example: Cloud config with ``instance-data``
+ --------------------------------------------
+@@ -126,8 +128,8 @@ Example: CLI discovery of ``instance-dat
+    # List all top-level instance-data keys available
+    $ cloud-init query --list-keys
+ 
+-   # Introspect nested keys on an object
+-   $ cloud-init query -f "{{ds.keys()}}"
++   # Introspect nested keys on an object as root user.
++   $ sudo cloud-init query -f "{{ds.keys()}}"
+    dict_keys(['meta_data', '_doc'])
+ 
+    # Failure to reference valid dot-delimited key path on a known top-level key
+@@ -135,7 +137,7 @@ Example: CLI discovery of ``instance-dat
+    ERROR: instance-data 'v1' has no 'not_here'
+ 
+    # Test expected value using valid instance-data key path
+-   $ cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
++   $ sudo cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
+    My AMI: ami-0fecc35d3c8ba8d60
+ 
+    # The --format command renders jinja templates, this can also be used
+@@ -145,7 +147,7 @@ Example: CLI discovery of ``instance-dat
+      - {{ val }}
+      {% endfor %}
+      EOF
+-   $ cloud-init query --format="$( cat test-templating.yaml )"
++   $ sudo cloud-init query --format="$( cat test-templating.yaml )"
+    - instance_id
+    - dsmode
+    - local_hostname
+--- a/doc/rtd/reference/datasources/lxd.rst
++++ b/doc/rtd/reference/datasources/lxd.rst
+@@ -53,10 +53,10 @@ one of the following keys:
+     period or hyphen cannot use dot notation to access nested values. To support dot
+     notation, cloud-init provides an alias by converting each hyphen (-) and period (.)
+     character to an underscore (_). This means that an instance launched with
+-    ``-c user.special-key=1FE321`` can be queried using standard jinja notation,
+-    ``cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use the alias
+-    notation ``cloud-init query --format "{{ds.config.user_special_key}}"`` or
+-    ``cloud-init query ds.config.user_special_key``.
++    ``-c user.special-key=1FE321`` can be queried as root using standard jinja notation,
++    ``sudo cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use the alias
++    notation ``sudo cloud-init query --format "{{ds.config.user_special_key}}"`` or
++    ``sudo cloud-init query ds.config.user_special_key``.
+ 
+ 
+ Configuration
+--- a/tests/integration_tests/datasources/test_lxd_discovery.py
++++ b/tests/integration_tests/datasources/test_lxd_discovery.py
+@@ -90,7 +90,6 @@ def test_lxd_datasource_discovery(client
+         client.read_from_file("/run/cloud-init/instance-data.json")
+     )
+     v1 = data["v1"]
+-    ds_cfg = data["ds"]
+     assert "lxd" == v1["platform"]
+     assert "LXD socket API v. 1.0 (/dev/lxd/sock)" == v1["subplatform"]
+     ds_cfg = json.loads(client.execute("cloud-init query ds").stdout)
+--- a/tests/unittests/sources/test_init.py
++++ b/tests/unittests/sources/test_init.py
+@@ -402,7 +402,7 @@ class TestDataSource(CiTestCase):
+             "base64_encoded_keys": [],
+             "merged_cfg": REDACT_SENSITIVE_VALUE,
+             "merged_system_cfg": REDACT_SENSITIVE_VALUE,
+-            "sensitive_keys": ["merged_cfg", "merged_system_cfg"],
++            "sensitive_keys": ["ds", "merged_cfg", "merged_system_cfg"],
+             "sys_info": sys_info,
+             "v1": {
+                 "_beta_keys": ["subplatform"],
+@@ -430,14 +430,7 @@ class TestDataSource(CiTestCase):
+                 "subplatform": "unknown",
+                 "variant": "ubuntu",
+             },
+-            "ds": {
+-                "_doc": EXPERIMENTAL_TEXT,
+-                "meta_data": {
+-                    "availability_zone": "myaz",
+-                    "local-hostname": "test-subclass-hostname",
+-                    "region": "myregion",
+-                },
+-            },
++            "ds": REDACT_SENSITIVE_VALUE,
+         }
+         self.assertEqual(expected, util.load_json(content))
+         file_stat = os.stat(json_file)
+@@ -480,7 +473,7 @@ class TestDataSource(CiTestCase):
+                 "user_data",
+                 "vendordata",
+                 "vendor-data",
+-                "ds/vendor_data",
++                "ds",
+             ),
+             datasource.sensitive_metadata_keys,
+         )
+@@ -508,6 +501,7 @@ class TestDataSource(CiTestCase):
+             "merged_cfg": REDACT_SENSITIVE_VALUE,
+             "merged_system_cfg": REDACT_SENSITIVE_VALUE,
+             "sensitive_keys": [
++                "ds",
+                 "ds/meta_data/VENDOR-DAta",
+                 "ds/meta_data/some/security-credentials",
+                 "ds/meta_data/someother/nested/userData",
+@@ -541,19 +535,7 @@ class TestDataSource(CiTestCase):
+                 "subplatform": "unknown",
+                 "variant": "ubuntu",
+             },
+-            "ds": {
+-                "_doc": EXPERIMENTAL_TEXT,
+-                "meta_data": {
+-                    "VENDOR-DAta": REDACT_SENSITIVE_VALUE,
+-                    "availability_zone": "myaz",
+-                    "local-hostname": "test-subclass-hostname",
+-                    "region": "myregion",
+-                    "some": {"security-credentials": REDACT_SENSITIVE_VALUE},
+-                    "someother": {
+-                        "nested": {"userData": REDACT_SENSITIVE_VALUE}
+-                    },
+-                },
+-            },
++            "ds": REDACT_SENSITIVE_VALUE,
+         }
+         self.assertEqual(expected, redacted)
+         file_stat = os.stat(json_file)
+@@ -607,7 +589,7 @@ class TestDataSource(CiTestCase):
+                 "user_data",
+                 "vendordata",
+                 "vendor-data",
+-                "ds/vendor_data",
++                "ds",
+             ),
+             datasource.sensitive_metadata_keys,
+         )
+@@ -638,6 +620,7 @@ class TestDataSource(CiTestCase):
+                 "datasource": {"_undef": {"key1": False}},
+             },
+             "sensitive_keys": [
++                "ds",
+                 "ds/meta_data/some/security-credentials",
+                 "merged_cfg",
+                 "merged_system_cfg",
+@@ -690,7 +673,7 @@ class TestDataSource(CiTestCase):
+         self.assertEqual(expected, util.load_json(content))
+ 
+     def test_get_data_handles_redacted_unserializable_content(self):
+-        """get_data warns unserializable content in INSTANCE_JSON_FILE."""
++        """get_data warns unserializable content in instance data files."""
+         tmp = self.tmp_dir()
+         paths = Paths({"run_dir": tmp})
+         datasource = DataSourceTestSubclassNet(
+@@ -700,7 +683,7 @@ class TestDataSource(CiTestCase):
+             custom_metadata={"key1": "val1", "key2": {"key2.1": self.paths}},
+         )
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         content = util.load_text_file(json_file)
+         expected_metadata = {
+             "key1": "val1",
+@@ -727,7 +710,7 @@ class TestDataSource(CiTestCase):
+         )
+         datasource.ec2_metadata = UNSET
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         instance_data = util.load_json(util.load_text_file(json_file))
+         self.assertNotIn("ec2_metadata", instance_data["ds"])
+         datasource.ec2_metadata = {"ec2stuff": "is good"}
+@@ -789,7 +772,7 @@ class TestDataSource(CiTestCase):
+             paths,
+         )
+         datasource.get_data()
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         instance_data = util.load_json(util.load_text_file(json_file))
+         self.assertNotIn("network_json", instance_data["ds"])
+         datasource.network_json = {"network_json": "is good"}
+@@ -838,7 +821,7 @@ class TestDataSource(CiTestCase):
+             custom_metadata={"key1": "val1", "key2": {"key2.1": b"\x123"}},
+         )
+         self.assertTrue(datasource.get_data())
+-        json_file = paths.get_runpath("instance_data")
++        json_file = paths.get_runpath("instance_data_sensitive")
+         content = util.load_text_file(json_file)
+         instance_json = util.load_json(content)
+         self.assertCountEqual(
