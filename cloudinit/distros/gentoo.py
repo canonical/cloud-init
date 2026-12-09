@@ -44,7 +44,9 @@ class Distro(distros.Distro):
         """Locales need to be added to /etc/locale.gen and generated prior
         to selection. Default to en_US.UTF-8 for simplicity.
         """
-        util.write_file(self.locale_gen_fn, "\n".join(self.locales), mode=644)
+        util.write_file(
+            self.locale_gen_fn, "\n".join(self.locales), mode=0o644
+        )
 
         # generate locales
         subp.subp(["locale-gen"], capture=False)
