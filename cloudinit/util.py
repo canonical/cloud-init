@@ -2041,11 +2041,12 @@ def mount_cb(
             mtypes = [""]
 
     mounted = mounts()
-    with temp_utils.tempdir() as tmpd:
+    with contextlib.ExitStack() as stack:
         umount = ""
         if os.path.realpath(device) in mounted:
             mountpoint = mounted[os.path.realpath(device)]["mountpoint"]
         else:
+            tmpd = stack.enter_context(temp_utils.tempdir())
             failure_reason = None
             for mtype in mtypes:
                 mountpoint = None

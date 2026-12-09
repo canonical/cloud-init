@@ -1554,6 +1554,14 @@ class TestMountCb:
 
         assert 0 == m_subp.call_count
 
+    @mock.patch("cloudinit.temp_utils.tempdir", autospec=True)
+    def test_already_mounted_does_not_create_tempdir(
+        self, m_tempdir, already_mounted_device
+    ):
+        util.mount_cb(already_mounted_device, mock.Mock())
+
+        assert 0 == m_tempdir.call_count
+
     @pytest.mark.parametrize("trailing_slash_in_mounts", ["/", ""])
     def test_already_mounted_calls_callback(
         self, trailing_slash_in_mounts, already_mounted_device_and_mountdict
