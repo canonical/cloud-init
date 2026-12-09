@@ -106,6 +106,29 @@ class TestGetPartitionMbrLayout:
         ) == cc_disk_setup.get_partition_mbr_layout(disk_size, [33, [66, 82]])
 
 
+class TestValueSplitter:
+    def test_value_with_equals_sign(self):
+        """A value may contain '=', e.g. a filesystem label."""
+        assert [("LABEL", "foo=bar")] == list(
+            cc_disk_setup.value_splitter('LABEL="foo=bar"')
+        )
+
+    @mock.patch("cloudinit.config.cc_disk_setup.subp.subp")
+    def test_enumerate_disk_label_with_equals_sign(self, m_subp):
+        m_subp.return_value = (
+            'NAME="loop0" TYPE="loop" FSTYPE="ext4" LABEL="foo=bar"',
+            "",
+        )
+        assert [
+            {
+                "name": "loop0",
+                "type": "loop",
+                "fstype": "ext4",
+                "label": "foo=bar",
+            }
+        ] == list(cc_disk_setup.enumerate_disk("/dev/loop0"))
+
+
 class TestCheckPartitionLayout:
     @mock.patch(
         "cloudinit.config.cc_disk_setup.check_partition_mbr_layout",

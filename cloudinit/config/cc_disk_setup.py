@@ -152,7 +152,7 @@ def value_splitter(values, start=None):
     if start:
         _values = _values[start:]
 
-    for key, value in [x.split("=") for x in _values]:
+    for key, value in [x.split("=", 1) for x in _values]:
         yield key, value
 
 
