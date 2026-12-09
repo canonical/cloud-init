@@ -2000,11 +2000,15 @@ def mount_cb(
     mtype=None,
     update_env_for_mount=None,
     log_error=True,
+    args=None,
+    kwargs=None,
 ):
     """
     Mount the device, call method 'callback' passing the directory
     in which it was mounted, then unmount.  Return whatever 'callback'
-    returned.  If data != None, also pass data to callback.
+    returned.  If data != None, also pass data to callback. Additional
+    positional and keyword arguments for callback may be provided with
+    args and kwargs.
 
     mtype is a filesystem type.  it may be a list, string (a single fsname)
     or a list of fsnames.
@@ -2081,10 +2085,10 @@ def mount_cb(
         if not mountpoint.endswith("/"):
             mountpoint += "/"
         with unmounter(umount):
-            if data is None:
-                ret = callback(mountpoint)
-            else:
-                ret = callback(mountpoint, data)
+            cbargs = list(args) if args else []
+            if data is not None:
+                cbargs.insert(0, data)
+            ret = callback(mountpoint, *cbargs, **(kwargs or {}))
             return ret
 
 

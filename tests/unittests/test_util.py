@@ -1581,6 +1581,47 @@ class TestMountCb:
             mock.call(mock.ANY, mock.sentinel.data)
         ] == callback.call_args_list
 
+    def test_already_mounted_calls_callback_with_args_and_kwargs(
+        self, already_mounted_device
+    ):
+        callback = mock.Mock()
+        util.mount_cb(
+            already_mounted_device,
+            callback,
+            args=(mock.sentinel.arg1, mock.sentinel.arg2),
+            kwargs={"kwarg1": mock.sentinel.kwarg1},
+        )
+
+        assert [
+            mock.call(
+                mock.ANY,
+                mock.sentinel.arg1,
+                mock.sentinel.arg2,
+                kwarg1=mock.sentinel.kwarg1,
+            )
+        ] == callback.call_args_list
+
+    def test_already_mounted_calls_callback_with_data_args_and_kwargs(
+        self, already_mounted_device
+    ):
+        callback = mock.Mock()
+        util.mount_cb(
+            already_mounted_device,
+            callback,
+            data=mock.sentinel.data,
+            args=(mock.sentinel.arg,),
+            kwargs={"kwarg": mock.sentinel.kwarg},
+        )
+
+        assert [
+            mock.call(
+                mock.ANY,
+                mock.sentinel.data,
+                mock.sentinel.arg,
+                kwarg=mock.sentinel.kwarg,
+            )
+        ] == callback.call_args_list
+
     @pytest.mark.parametrize("log_error", [True, False])
     @mock.patch(M_PATH + "subp.subp")
     def test_mount_cb_log(self, m_subp, log_error, caplog):
