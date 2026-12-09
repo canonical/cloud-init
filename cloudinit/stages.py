@@ -369,7 +369,9 @@ class Init:
             else:
                 return (None, "cache invalid in datasource: %s" % ds)
 
-    def _get_data_source(self, existing) -> sources.DataSource:
+    def _get_data_source(
+        self, existing, *, allow_discovery=True
+    ) -> sources.DataSource:
         if self.datasource is not None:
             return self.datasource
 
@@ -384,6 +386,10 @@ class Init:
             LOG.debug(myrep.description)
 
         if not ds:
+            if not allow_discovery:
+                raise sources.DataSourceNotFoundException(
+                    "No cached datasource found"
+                )
             try:
                 cfg_list, pkg_list = self._get_datasources()
                 # Deep copy so that user-data handlers can not modify
@@ -558,9 +564,13 @@ class Init:
             or previous != self.ds.get_instance_id()
         )
 
-    def fetch(self, existing="check") -> sources.DataSource:
-        """Load datasource from cache, otherwise discover datasource"""
-        return self._get_data_source(existing=existing)
+    def fetch(
+        self, existing="check", *, allow_discovery=True
+    ) -> sources.DataSource:
+        """Load datasource from cache, otherwise optionally discover one."""
+        return self._get_data_source(
+            existing=existing, allow_discovery=allow_discovery
+        )
 
     def instancify(self):
         return self._reflect_cur_instance()

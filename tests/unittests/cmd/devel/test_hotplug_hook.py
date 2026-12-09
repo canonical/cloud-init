@@ -1,3 +1,4 @@
+import argparse
 from collections import namedtuple
 from typing import Any, NamedTuple
 from unittest import mock
@@ -6,12 +7,17 @@ from unittest.mock import call
 import pytest
 
 from cloudinit import settings
-from cloudinit.cmd.devel.hotplug_hook import enable_hotplug, handle_hotplug
+from cloudinit.cmd.devel.hotplug_hook import (
+    NAME,
+    enable_hotplug,
+    handle_args,
+    handle_hotplug,
+)
 from cloudinit.distros import Distro
 from cloudinit.event import EventScope, EventType
 from cloudinit.net.activators import NetworkActivator
 from cloudinit.net.network_state import NetworkState
-from cloudinit.sources import DataSource
+from cloudinit.sources import DataSource, DataSourceNotFoundException
 from cloudinit.stages import Init
 
 M_PATH = "cloudinit.cmd.devel.hotplug_hook."
@@ -211,6 +217,35 @@ class TestHotplug:
             call(10),
             call(30),
         ]
+
+
+class TestQueryHotplug:
+    @mock.patch(M_PATH + "loggers.setup_logging")
+    @mock.patch("cloudinit.stages.sources.find_source")
+    def test_cache_miss_does_not_discover_datasource(
+        self, m_find_source, m_setup_logging, capsys, tmp_path
+    ):
+        m_find_source.side_effect = DataSourceNotFoundException(
+            "no datasource"
+        )
+        hotplug_init = Init(ds_deps=[])
+        hotplug_init._cfg = {
+            "system_info": {
+                "distro": "ubuntu",
+                "paths": {
+                    "cloud_dir": str(tmp_path),
+                    "run_dir": str(tmp_path),
+                },
+            }
+        }
+        args = argparse.Namespace(hotplug_action="query", subsystem="net")
+        with mock.patch(M_PATH + "Init", return_value=hotplug_init):
+            with pytest.raises(SystemExit) as exc_info:
+                handle_args(NAME, args)
+
+        assert exc_info.value.code == 1
+        assert [] == m_find_source.call_args_list
+        assert "No datasource detected" in capsys.readouterr().out
 
 
 @pytest.mark.usefixtures("fake_filesystem")

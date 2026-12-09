@@ -184,9 +184,13 @@ def is_enabled(hotplug_init, subsystem):
     )
 
 
-def initialize_datasource(hotplug_init: Init, subsystem: str):
+def initialize_datasource(
+    hotplug_init: Init, subsystem: str, *, allow_discovery=True
+):
     LOG.debug("Fetching datasource")
-    datasource = hotplug_init.fetch(existing="trust")
+    datasource = hotplug_init.fetch(
+        existing="trust", allow_discovery=allow_discovery
+    )
 
     if not datasource.get_supported_events([EventType.HOTPLUG]):
         LOG.debug("hotplug not supported for event of type %s", subsystem)
@@ -315,7 +319,7 @@ def handle_args(name, args):
             if args.hotplug_action == "query":
                 try:
                     datasource = initialize_datasource(
-                        hotplug_init, args.subsystem
+                        hotplug_init, args.subsystem, allow_discovery=False
                     )
                 except DataSourceNotFoundException:
                     print(
