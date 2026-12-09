@@ -416,7 +416,7 @@ class ConfigDriveReader(BaseReader):
             if name in found:
                 path = found[name]
                 try:
-                    contents = self._path_read(path)
+                    contents = self._path_read(path, decode=True)
                 except IOError as e:
                     raise BrokenMetadata("Failed to read: %s" % path) from e
                 try:

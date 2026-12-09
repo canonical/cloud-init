@@ -661,6 +661,26 @@ class TestConfigDriveDataSource:
         assert "config-disk (/dev/anything)" == cfg_ds.subplatform
 
 
+class TestConfigDriveReader:
+    def test_read_v1_decodes_text_files(self, tmp_path):
+        """Config drive v1 files are read as text, not bytes."""
+        populate_dir(
+            str(tmp_path),
+            {
+                "etc/network/interfaces": (
+                    "auto eth0\niface eth0 inet dhcp\n"
+                ),
+                "root/.ssh/authorized_keys": PUBKEY,
+            },
+        )
+        results = openstack.ConfigDriveReader(str(tmp_path)).read_v1()
+        metadata = results["metadata"]
+        assert (
+            "auto eth0\niface eth0 inet dhcp\n" == metadata["network_config"]
+        )
+        assert [PUBKEY.rstrip("\n")] == metadata["public-keys"]
+
+
 @mock.patch(
     "cloudinit.net.is_openvswitch_internal_interface",
     mock.Mock(return_value=False),
