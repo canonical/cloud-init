@@ -221,6 +221,18 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         )
 
 
+def _stringify_bool(value) -> str:
+    """Return a lower-case string for boolean config values.
+
+    YAML parses unquoted ``true``/``false`` as booleans, while older
+    configs may provide the strings ``"true"``/``"false"``. Normalize
+    both forms for debconf and lxc.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def bridge_to_debconf(bridge_cfg):
     debconf = {}
 
@@ -251,14 +263,16 @@ def bridge_to_debconf(bridge_cfg):
             debconf["lxd/bridge-ipv4-dhcp-leases"] = bridge_cfg.get(
                 "ipv4_dhcp_leases"
             )
-            debconf["lxd/bridge-ipv4-nat"] = bridge_cfg.get("ipv4_nat", "true")
+            debconf["lxd/bridge-ipv4-nat"] = _stringify_bool(
+                bridge_cfg.get("ipv4_nat", "true")
+            )
 
         if bridge_cfg.get("ipv6_address"):
             debconf["lxd/bridge-ipv6"] = "true"
             debconf["lxd/bridge-ipv6-address"] = bridge_cfg.get("ipv6_address")
             debconf["lxd/bridge-ipv6-netmask"] = bridge_cfg.get("ipv6_netmask")
-            debconf["lxd/bridge-ipv6-nat"] = bridge_cfg.get(
-                "ipv6_nat", "false"
+            debconf["lxd/bridge-ipv6-nat"] = _stringify_bool(
+                bridge_cfg.get("ipv6_nat", "false")
             )
 
         if bridge_cfg.get("domain"):
@@ -292,7 +306,7 @@ def bridge_to_cmd(bridge_cfg):
             % (bridge_cfg.get("ipv4_address"), bridge_cfg.get("ipv4_netmask"))
         )
 
-        if bridge_cfg.get("ipv4_nat", "true") == "true":
+        if _stringify_bool(bridge_cfg.get("ipv4_nat", "true")) == "true":
             cmd_create.append("ipv4.nat=true")
 
         if bridge_cfg.get("ipv4_dhcp_first") and bridge_cfg.get(
@@ -312,7 +326,7 @@ def bridge_to_cmd(bridge_cfg):
             % (bridge_cfg.get("ipv6_address"), bridge_cfg.get("ipv6_netmask"))
         )
 
-        if bridge_cfg.get("ipv6_nat") == "true":
+        if _stringify_bool(bridge_cfg.get("ipv6_nat")) == "true":
             cmd_create.append("ipv6.nat=true")
 
     else:

@@ -178,6 +178,24 @@ class TestLxd:
             "lxd/bridge-domain": "lxd",
         }
 
+    @pytest.mark.parametrize(
+        "nat, expected", [(True, "true"), (False, "false")]
+    )
+    def test_lxd_debconf_new_nat_boolean(self, nat, expected):
+        """Boolean ipv4_nat/ipv6_nat values are rendered for debconf."""
+        data = {
+            "mode": "new",
+            "ipv4_address": "10.0.8.1",
+            "ipv4_netmask": "24",
+            "ipv4_nat": nat,
+            "ipv6_address": "fd98:9e0:3744::1",
+            "ipv6_netmask": "64",
+            "ipv6_nat": nat,
+        }
+        debconf = cc_lxd.bridge_to_debconf(data)
+        assert expected == debconf["lxd/bridge-ipv4-nat"]
+        assert expected == debconf["lxd/bridge-ipv6-nat"]
+
     def test_lxd_debconf_new_partial(self):
         data = {
             "mode": "new",
@@ -239,6 +257,21 @@ class TestLxd:
             ],
             ["network", "attach-profile", "testbr0", "default", "eth0"],
         )
+
+    def test_lxd_cmd_new_nat_boolean(self):
+        """Boolean ipv4_nat/ipv6_nat values enable NAT for lxc."""
+        data = {
+            "mode": "new",
+            "ipv4_address": "10.0.8.1",
+            "ipv4_netmask": "24",
+            "ipv4_nat": True,
+            "ipv6_address": "fd98:9e0:3744::1",
+            "ipv6_netmask": "64",
+            "ipv6_nat": True,
+        }
+        create, _attach = cc_lxd.bridge_to_cmd(data)
+        assert "ipv4.nat=true" in create
+        assert "ipv6.nat=true" in create
 
     def test_lxd_cmd_new_partial(self):
         data = {
