@@ -865,8 +865,10 @@ class Distro(persistence.CloudInitPickleMixin, metaclass=abc.ABCMeta):
                 log_useradd_cmd.append(useradd_flags[key])
 
         # Don't create the home directory if directed so or if the user is a
-        # system user
-        if kwargs.get("no_create_home") or kwargs.get("system"):
+        # system user without an explicitly requested home directory
+        if kwargs.get("no_create_home") or (
+            kwargs.get("system") and not kwargs.get("homedir")
+        ):
             useradd_cmd.append("-M")
             log_useradd_cmd.append("-M")
         else:
