@@ -40,6 +40,33 @@ class TestSysDevPath:
         assert expected == net.sys_dev_path(dev)
 
 
+class TestDeviceDriver:
+    def _mock_driver_path(self, mocker, tmp_path):
+        driver_path = tmp_path / "device" / "driver"
+        driver_path.parent.mkdir()
+        driver_path.symlink_to("/sys/bus/pci/drivers/virtio_net")
+        mocker.patch(
+            "cloudinit.net.sys_dev_path", return_value=str(driver_path)
+        )
+
+    def test_device_driver_returns_driver(self, mocker, tmp_path):
+        self._mock_driver_path(mocker, tmp_path)
+        assert "virtio_net" == net.device_driver("eth0")
+
+    def test_device_driver_returns_none_when_interface_disappears(
+        self, mocker, tmp_path
+    ):
+        """Renaming an interface during enumeration must not traceback."""
+        self._mock_driver_path(mocker, tmp_path)
+        mocker.patch(
+            "cloudinit.net.os.readlink",
+            side_effect=FileNotFoundError(
+                errno.ENOENT, "No such file or directory"
+            ),
+        )
+        assert net.device_driver("eth0") is None
+
+
 class TestReadSysNet:
     @pytest.fixture(autouse=True)
     def setup(self, tmpdir_factory):

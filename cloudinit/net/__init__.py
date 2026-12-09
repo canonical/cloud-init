@@ -364,7 +364,14 @@ def device_driver(devname):
     driver_path = sys_dev_path(devname, "device/driver")
     # driver is a symlink to the driver *dir*
     if os.path.islink(driver_path):
-        driver = os.path.basename(os.readlink(driver_path))
+        try:
+            driver = os.path.basename(os.readlink(driver_path))
+        except OSError as e:
+            # The interface may be renamed or removed between the islink()
+            # check and the readlink() call.  Ignore paths that vanished,
+            # matching read_sys_net() behaviour.
+            if e.errno not in (errno.ENOENT, errno.ENOTDIR):
+                raise
 
     return driver
 
