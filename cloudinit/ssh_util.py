@@ -549,7 +549,7 @@ def parse_ssh_config_map(fname):
     for line in lines:
         if not line.key:
             continue
-        if line.key == "match":
+        if line.key.split("=", 1)[0] == "match":
             in_match = (line.value or "").strip().lower() != "all"
             continue
         if in_match:
