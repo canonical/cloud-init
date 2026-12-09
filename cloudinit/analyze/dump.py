@@ -136,18 +136,20 @@ def parse_ci_logline(line: str) -> Optional[Dict[str, Any]]:
     if "," in timehost:
         timestampstr, extra = timehost.split(",")
         timestampstr += ",%s" % extra.split()[0]
-        if " " in extra:
-            hostname = extra.split()[-1]
     else:
-        hostname = timehost.split()[-1]
+        # An optional hostname can follow the timestamp. Hostnames never
+        # contain a colon, while the time part of every supported timestamp
+        # does, so only drop the trailing token when it cannot be part of
+        # the timestamp.
+        tokens = timehost.split()
+        if len(tokens) > 1 and ":" not in tokens[-1]:
+            tokens = tokens[:-1]
+        timestampstr = " ".join(tokens)
         if sep == amazon_linux_2_sep:
-            # This is an Amazon Linux style line, with no hostname and a PID.
-            # Use the whole of timehost as timestampstr, and strip off the PID
-            # from the start of eventstr.
-            timestampstr = timehost.strip()
+            # This is an Amazon Linux style line, where the prefix ends
+            # with a PID instead of a logger name. Strip off the PID from
+            # the start of eventstr.
             eventstr = eventstr.split(maxsplit=1)[1]
-        else:
-            timestampstr = timehost.split(hostname)[0].strip()
     if "Cloud-init v." in eventstr:
         event_type = "start"
         if "running" in eventstr:

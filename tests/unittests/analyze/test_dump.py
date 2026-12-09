@@ -279,6 +279,53 @@ class TestParseCILogLine:
         }
         assert expected == parse_ci_logline(line)
 
+    @pytest.mark.parametrize(
+        "line,timestamp,fmt",
+        [
+            (
+                (
+                    "Jan 05 10:00:00 ubuntu cloud-init[1234]:"
+                    " handlers.py[DEBUG]: start: init-network/check-cache:"
+                    " attempting to read from cache [check]"
+                ),
+                "Jan 05 10:00:00",
+                "%b %d %H:%M:%S",
+            ),
+            (
+                (
+                    "Nov 03 06:51:06.074410 [CLOUDINIT] handlers.py[DEBUG]:"
+                    " start: init-local/check-cache: attempting to read from"
+                    " cache [check]"
+                ),
+                "Nov 03 06:51:06.074410",
+                "%b %d %H:%M:%S.%f",
+            ),
+        ],
+    )
+    def test_parse_logline_keeps_timestamp_tokens(self, line, timestamp, fmt):
+        """Only a hostname token is stripped from the timestamp prefix."""
+        event = parse_ci_logline(line)
+        assert event is not None
+        expected = datetime.strptime(
+            f"{timestamp} {datetime.now().year}", f"{fmt} %Y"
+        ).replace(tzinfo=timezone.utc)
+        assert expected.timestamp() == event["timestamp"]
+
+    @mock.patch("cloudinit.analyze.dump.parse_timestamp_from_date")
+    def test_parse_logline_excludes_hostname_from_date_fallback(
+        self, m_parse_from_date
+    ):
+        """The hostname is not part of the timestamp given to GNU date."""
+        m_parse_from_date.return_value = 1704110400.0
+        line = (
+            "2024-01-01T12:00:00+00:00 ubuntu cloud-init[1234]:"
+            " handlers.py[DEBUG]: start: init-network/check-cache:"
+            " attempting to read from cache [check]"
+        )
+        event = parse_ci_logline(line)
+        assert event is not None
+        m_parse_from_date.assert_called_once_with("2024-01-01T12:00:00+00:00")
+
 
 SAMPLE_LOGS = dedent("""\
 Nov 03 06:51:06.074410 x2 cloud-init[106]: [CLOUDINIT] util.py[DEBUG]:\
