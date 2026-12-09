@@ -308,6 +308,21 @@ class TestCollectLogs:
         assert expected_file_contents == load_text_file(output_file)
 
 
+class TestGetEtcCloud:
+    @pytest.mark.parametrize("ignored_dir", ("keys", "templates"))
+    def test_ignores_files_below_ignored_dirs(self, tmp_path, ignored_dir):
+        """Sensitive or already-known directories are fully excluded."""
+        nested_dir = tmp_path / ignored_dir / "nested"
+        nested_dir.mkdir(parents=True)
+        write_file(nested_dir / "nested-file", "sensitive")
+        write_file(tmp_path / ignored_dir / "direct-file", "sensitive")
+        write_file(tmp_path / "cloud.cfg", "config")
+
+        assert [tmp_path / "cloud.cfg"] == list(
+            logs._get_etc_cloud(etc_cloud_dir=tmp_path)
+        )
+
+
 class TestCollectInstallerLogs:
     @pytest.mark.parametrize(
         "include_sensitive, apport_files, apport_sensitive_files",

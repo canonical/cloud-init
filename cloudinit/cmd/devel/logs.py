@@ -262,16 +262,14 @@ def _get_etc_cloud(
       /etc/cloud/keys because it may contain non-useful sensitive data.
       /etc/cloud/templates because we already know its contents
     """
-    ignore = [
-        etc_cloud_dir / "keys",
-        etc_cloud_dir / "templates",
-        # Captured by the installer apport files
-        "99-installer.cfg",
-    ]
+    # 99-installer.cfg is captured by the installer apport files. Compare
+    # path parts relative to etc_cloud_dir so every file below the ignored
+    # directories is excluded, not only their direct children.
+    ignored = {"keys", "templates", "99-installer.cfg"}
     yield from (
         path
         for path in etc_cloud_dir.glob("**/*")
-        if path.name not in ignore and path.parent not in ignore
+        if not ignored.intersection(path.relative_to(etc_cloud_dir).parts)
     )
 
 
