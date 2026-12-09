@@ -1,8 +1,10 @@
 [Bridge]
 AgeingTimeSec=100
+ForwardDelaySec=0
 HelloTimeSec=2
 MaxAgeSec=20
 Priority=8192
+STP=no
 
 [NetDev]
 Kind=bridge

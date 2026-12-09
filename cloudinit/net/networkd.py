@@ -661,10 +661,11 @@ class Renderer(renderer.Renderer):
             }
             for key, sysd_key in param_map.items():
                 val = iface.get(key)
-                if val:
-                    if isinstance(val, bool):
-                        val = "yes" if val else "no"
-                    cfg.update_section("Bridge", sysd_key, val)
+                if val is None:
+                    continue
+                if isinstance(val, bool):
+                    val = "yes" if val else "no"
+                cfg.update_section("Bridge", sysd_key, val)
 
             val = iface.get("bridge_pathcost")
             if val:

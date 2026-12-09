@@ -468,6 +468,34 @@ network:
         macaddress: "00:11:22:33:44:55"
 """
 
+V1_CONFIG_BRIDGE_ZERO_PARAMS = """\
+network:
+  version: 1
+  config:
+    - type: physical
+      name: eth0
+      mac_address: "00:11:22:33:44:55"
+    - type: bridge
+      name: br0
+      bridge_interfaces: [eth0]
+      params:
+        bridge_fd: 0
+        bridge_bridgeprio: 0
+        bridge_stp: 'off'
+"""
+
+V1_CONFIG_BRIDGE_ZERO_PARAMS_NETDEV = """\
+[Bridge]
+ForwardDelaySec=0
+Priority=0
+STP=no
+
+[NetDev]
+Kind=bridge
+Name=br0
+
+"""
+
 
 class TestNetworkdRenderState:
     def _parse_network_state_from_config(self, config):
@@ -650,6 +678,20 @@ class TestNetworkdRenderState:
         assert (
             rendered_content["eth0"] == V2_CONFIG_MULTI_SUBNETS_ONLINK_RENDERED
         )
+
+    def test_networkd_render_v1_bridge_zero_params(self):
+        """Zero and false bridge parameter values must not be dropped."""
+        with mock.patch("cloudinit.net.get_interfaces_by_mac"):
+            ns = self._parse_network_state_from_config(
+                V1_CONFIG_BRIDGE_ZERO_PARAMS
+            )
+            rendered_content = networkd.Renderer()._render_content(ns)
+
+        assert (
+            rendered_content["bridge_netdev"]["br0"]
+            == V1_CONFIG_BRIDGE_ZERO_PARAMS_NETDEV
+        )
+        assert "Bridge=br0" in rendered_content["eth0"]
 
     @pytest.mark.parametrize("version", ["v1", "v2"])
     @pytest.mark.parametrize(
