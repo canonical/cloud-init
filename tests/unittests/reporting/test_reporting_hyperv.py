@@ -311,6 +311,19 @@ class TestKvpReporter:
 
         assert len(list(reporter._iterate_kvps(0))[0]["value"]) == 1023
 
+    def test_write_key_truncates_multibyte_value_by_bytes(self, reporter):
+        # The KVP value field is byte-oriented. Truncating by characters
+        # would exceed the field for multi-byte text and could split a
+        # UTF-8 sequence, leaving an undecodable KVP entry behind.
+        value = "\u20ac" * 700
+        reporter.write_key("test-key", value)
+
+        stored = list(reporter._iterate_kvps(0))[0]["value"]
+        assert value.startswith(stored)
+        assert len(stored.encode("utf-8")) <= (
+            HyperVKvpReportingHandler.HV_KVP_AZURE_MAX_VALUE_SIZE - 1
+        )
+
     def test_vm_id_defaults_to_zero_guid_when_dmi_fails(self, kvp_file_path):
         """Test handler defaults to ZERO_GUID when DMI query fails."""
         with mock.patch(

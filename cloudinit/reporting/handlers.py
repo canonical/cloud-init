@@ -386,8 +386,15 @@ class HyperVKvpReportingHandler(ReportingHandler):
 
         Values will be truncated as needed.
         """
-        if len(value) >= self.HV_KVP_AZURE_MAX_VALUE_SIZE:
-            value = value[0 : self.HV_KVP_AZURE_MAX_VALUE_SIZE - 1]
+        encoded_value = value.encode("utf-8")
+        if len(encoded_value) >= self.HV_KVP_AZURE_MAX_VALUE_SIZE:
+            # Truncate on encoded bytes, not characters, and don't leave a
+            # partial multi-byte character behind: the KVP value field is
+            # byte-oriented and the host expects valid UTF-8.
+            encoded_value = encoded_value[
+                : self.HV_KVP_AZURE_MAX_VALUE_SIZE - 1
+            ]
+            value = encoded_value.decode("utf-8", errors="ignore")
 
         data = [self._encode_kvp_item(key, value)]
 
