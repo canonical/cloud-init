@@ -225,6 +225,41 @@ class TestNetworkingWaitForPhysDevs:
                 networking.wait_for_physdevs(wait_for_physdevs_netcfg)
             assert 0 == m_settle.call_count
 
+    def test_case_insensitive_mac_match(
+        self,
+        generic_networking_cls,
+    ):
+        """MAC addresses from config match regardless of case.
+
+        get_interfaces_by_mac reports lower case MAC addresses while
+        network config may use upper case.
+        """
+        netcfg = {
+            "version": 2,
+            "ethernets": {
+                "eth0": {
+                    "set-name": "eth0",
+                    "match": {
+                        "macaddress": "AA:BB:CC:DD:EE:FF",
+                        "driver": "virtio",
+                        "device_id": "0x1000",
+                    },
+                }
+            },
+        }
+        networking = generic_networking_cls()
+        with mock.patch.object(
+            networking, "get_interfaces_by_mac"
+        ) as m_get_interfaces_by_mac:
+            m_get_interfaces_by_mac.return_value = {
+                "aa:bb:cc:dd:ee:ff": "eth0"
+            }
+            with mock.patch.object(
+                networking, "settle", autospec=True
+            ) as m_settle:
+                networking.wait_for_physdevs(netcfg)
+            assert 0 == m_settle.call_count
+
     def test_calls_udev_settle_on_missing(
         self,
         generic_networking_cls,

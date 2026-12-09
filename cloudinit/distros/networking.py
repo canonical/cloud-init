@@ -133,11 +133,17 @@ class Networking(metaclass=abc.ABCMeta):
         physdevs = self.extract_physdevs(netcfg)
 
         # set of expected iface names and mac addrs
-        expected_ifaces = dict([(iface[0], iface[1]) for iface in physdevs])
+        # MAC addresses are case insensitive, so normalize them before
+        # comparing against the lower case values reported by the system.
+        expected_ifaces = dict(
+            [(iface[0].lower(), iface[1]) for iface in physdevs]
+        )
         expected_macs = set(expected_ifaces.keys())
 
         # set of current macs
-        present_macs = self.get_interfaces_by_mac().keys()
+        present_macs = {
+            mac.lower() for mac in self.get_interfaces_by_mac().keys()
+        }
 
         # compare the set of expected mac address values to
         # the current macs present; we only check MAC as cloud-init
@@ -158,7 +164,9 @@ class Networking(metaclass=abc.ABCMeta):
                     self.settle(exists=devname)
 
             # update present_macs after settles
-            present_macs = self.get_interfaces_by_mac().keys()
+            present_macs = {
+                mac.lower() for mac in self.get_interfaces_by_mac().keys()
+            }
 
         msg = "Not all expected physical devices present: %s" % missing
         LOG.warning(msg)
