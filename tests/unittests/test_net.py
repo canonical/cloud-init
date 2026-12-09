@@ -3511,6 +3511,30 @@ class TestNetplanNetRendering:
                 """,
                 id="bond_gateway46",
             ),
+            # Asserts a netconf v1 bond lp_interval is mapped to netplan
+            # learn-packet-interval
+            pytest.param(
+                """
+                version: 1
+                config:
+                  - type: bond
+                    name: bond0
+                    bond_interfaces: []
+                    params:
+                      bond-mode: active-backup
+                      bond-lp_interval: 100
+                """,
+                """
+                network:
+                  version: 2
+                  bonds:
+                    bond0:
+                      parameters:
+                        learn-packet-interval: 100
+                        mode: active-backup
+                """,
+                id="bond_lp_interval",
+            ),
             # Asserts a netconf v1 with a bridge device and two gateways
             # does not produce deprecated keys, `gateway{46}`, in Netplan v2
             pytest.param(

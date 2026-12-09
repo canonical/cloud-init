@@ -593,7 +593,7 @@ class Renderer(renderer.Renderer):
                     lambda v: str(v).lower(),
                 ),
                 "bond-arp-all-targets": ("ARPAllTargets", str),
-                "bond-learn-packet-interval": ("LearnPacketIntervalSec", str),
+                "bond-lp-interval": ("LearnPacketIntervalSec", str),
                 "bond-packets-per-slave": ("PacketsPerSlave", str),
             }
 

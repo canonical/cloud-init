@@ -62,7 +62,7 @@ NET_CONFIG_TO_V2: Dict[str, Dict[str, Any]] = {
         "bond-downdelay": "down-delay",
         "bond-fail-over-mac": "fail-over-mac-policy",
         "bond-lacp-rate": "lacp-rate",
-        "bond-learn-packet-interval": "learn-packet-interval",
+        "bond-lp-interval": "learn-packet-interval",
         "bond-miimon": "mii-monitor-interval",
         "bond-min-links": "min-links",
         "bond-mode": "mode",
