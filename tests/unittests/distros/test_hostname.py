@@ -34,3 +34,14 @@ class TestHostnameHelper:
 bbbbd
 """
         assert str(hn).strip() == expected_out.strip()
+
+    def test_hostname_ignores_inline_comment_separator(self):
+        for separator in (" ", "  ", "\t"):
+            hn = hostname.HostnameConf(
+                f"blahblah{separator}# keep this comment"
+            )
+            assert hn.hostname == "blahblah"
+
+    def test_same_hostname_with_inline_comment_is_not_a_duplicate(self):
+        hn = hostname.HostnameConf("blahblah\nblahblah # keep this comment")
+        assert hn.hostname == "blahblah"

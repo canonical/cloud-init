@@ -42,7 +42,7 @@ class HostnameConf:
         self.parse()
         for line_type, components in self._contents:
             if line_type == "hostname":
-                return components[0]
+                return components[0].strip()
         return None
 
     def set_hostname(self, your_hostname: str) -> None:
@@ -70,7 +70,7 @@ class HostnameConf:
                 entries.append(("all_comment", [line]))
                 continue
             entries.append(("hostname", [head, tail]))
-            hostnames_found.add(head)
+            hostnames_found.add(head.strip())
         if len(hostnames_found) > 1:
             raise IOError("Multiple hostnames (%s) found!" % (hostnames_found))
         return entries
