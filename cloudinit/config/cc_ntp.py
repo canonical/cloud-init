@@ -25,6 +25,7 @@ NR_POOL_SERVERS = 4
 distros = [
     "almalinux",
     "alpine",
+    "amazon",
     "aosc",
     "azurelinux",
     "centos",
@@ -110,6 +111,12 @@ DISTRO_CLIENT_CONFIG: Dict[str, Dict] = {
             "confpath": "/etc/ntp.conf",
             "packages": [],
             "service_name": "ntpd",
+        },
+    },
+    "amazon": {
+        "chrony": {
+            "service_name": "chronyd",
+            "template_name": "chrony.conf.rhel",
         },
     },
     "aosc": {
