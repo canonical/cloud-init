@@ -52,10 +52,13 @@ def _canonicalize_id(repo_id: str) -> str:
     and typically the separator used is `-`. More info:
     https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/6/html/deployment_guide/sec-setting_repository_options
 
+    The canonical id is also used as the name of the file written below
+    ``yum_repo_dir``, so it must stay a single path component.
+
     :param repo_id: Repo id to convert.
     :return: Canonical repo id.
     """
-    return repo_id.replace(" ", "-")
+    return repo_id.replace(" ", "-").replace(os.sep, "-")
 
 
 def _format_repo_value(val):

@@ -2,6 +2,7 @@
 
 import configparser
 import logging
+import os
 import re
 
 import pytest
@@ -183,6 +184,26 @@ class TestConfig:
             )
             for k, v in expected[section].items():
                 assert parser.get(section, k) == v
+
+    @pytest.mark.parametrize(
+        "repo_id, repo_filename",
+        [
+            ("../escaped", "..-escaped.repo"),
+            ("nested/repo", "nested-repo.repo"),
+            ("/absolute", "-absolute.repo"),
+        ],
+    )
+    def test_write_config_repo_id_is_single_path_component(
+        self, repo_id, repo_filename
+    ):
+        """Repo ids name a file inside yum_repo_dir, they are not paths."""
+        cfg = {"yum_repos": {repo_id: {"baseurl": "http://example.com/"}}}
+        cc_yum_add_repo.handle("yum_add_repo", cfg, None, [])
+        assert not os.path.exists("/etc/escaped.repo")
+        assert not os.path.exists("/etc/yum.repos.d/nested")
+        assert not os.path.exists("/absolute.repo")
+        contents = util.load_text_file("/etc/yum.repos.d/%s" % repo_filename)
+        assert "baseurl = http://example.com/" in contents
 
 
 class TestAddYumRepoSchema:
