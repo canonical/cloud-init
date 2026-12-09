@@ -361,3 +361,18 @@ class TestDumpEvents:
         m_parse_from_date.assert_has_calls(
             [mock.call("2016-08-30 21:53:25.972325+00:00")]
         )
+
+    def test_dump_events_skips_invalid_entry(self):
+        """An unparseable entry is skipped, not repeated from the last one."""
+        events, _data = dump_events(
+            rawdata=(
+                "Nov 03 06:51:06.074410 x2 cloud-init[106]: [CLOUDINIT] "
+                "handlers.py[DEBUG]: start: init-local/check-cache: "
+                "attempting to read from cache [check]\n"
+                "Feb 30 06:51:06.074410 x2 cloud-init[106]: [CLOUDINIT] "
+                "handlers.py[DEBUG]: start: init-local/check-cache: "
+                "attempting to read from cache [check]\n"
+            )
+        )
+        assert 1 == len(events)
+        assert "init-local/check-cache" == events[0]["name"]

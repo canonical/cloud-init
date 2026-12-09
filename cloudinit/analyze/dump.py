@@ -203,6 +203,7 @@ def dump_events(
     for line in data:
         for match in CI_EVENT_MATCHES:
             if match in line:
+                event = None
                 try:
                     event = parse_ci_logline(line)
                 except ValueError:
