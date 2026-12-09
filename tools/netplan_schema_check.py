@@ -62,11 +62,10 @@ def validate_netplan_against_networkv2(schema_file, netplan_examples):
     validator = Draft4Validator(networkv2_schema)
 
     error_obj = {}
-    for walk_tuple in os.walk(netplan_examples):
-        filenames = walk_tuple[2]
+    for dirpath, _dirnames, filenames in os.walk(netplan_examples):
         for fname in filenames:
             if fname.endswith(".yaml"):
-                with open(netplan_examples + fname) as netplan_f:
+                with open(os.path.join(dirpath, fname)) as netplan_f:
                     netplan_example = yaml.safe_load(netplan_f)
                     errors = validator.iter_errors(netplan_example)
                     for e in errors:
