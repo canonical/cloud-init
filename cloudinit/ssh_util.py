@@ -534,14 +534,27 @@ def parse_ssh_config_lines(lines) -> List[SshdConfigLine]:
 
 
 def parse_ssh_config_map(fname):
+    """Return global sshd_config settings as a keyword to value map.
+
+    Settings inside a Match block only apply to connections matching the
+    block criteria, so they are not global defaults and are skipped.
+    "Match all" ends the conditional block and applies to every connection.
+    As in sshd, the first obtained value for a keyword wins.
+    """
     lines = parse_ssh_config(fname)
     if not lines:
         return {}
     ret = {}
+    in_match = False
     for line in lines:
         if not line.key:
             continue
-        ret[line.key] = line.value
+        if line.key == "match":
+            in_match = (line.value or "").strip().lower() != "all"
+            continue
+        if in_match:
+            continue
+        ret.setdefault(line.key, line.value)
     return ret
 
 

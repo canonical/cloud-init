@@ -499,6 +499,58 @@ class TestParseSSHConfig:
         for i in range(len(file_content)):
             assert file_content[i] == ret[i].line
 
+    @pytest.mark.parametrize(
+        "file_content, expected",
+        [
+            pytest.param(
+                [
+                    "AuthorizedKeysFile /global/authorized_keys",
+                    "Match User custom",
+                    "    AuthorizedKeysFile /custom/authorized_keys",
+                    "    StrictModes no",
+                ],
+                {"authorizedkeysfile": "/global/authorized_keys"},
+                id="match-section-is-not-global",
+            ),
+            pytest.param(
+                [
+                    "Match User custom",
+                    "    AuthorizedKeysFile /custom/authorized_keys",
+                ],
+                {},
+                id="only-match-section",
+            ),
+            pytest.param(
+                ["Match all", "    AuthorizedKeysFile /all/authorized_keys"],
+                {"authorizedkeysfile": "/all/authorized_keys"},
+                id="match-all-applies",
+            ),
+            pytest.param(
+                [
+                    "AuthorizedKeysFile /global/authorized_keys",
+                    "Match all",
+                    "    AuthorizedKeysFile /all/authorized_keys",
+                ],
+                {"authorizedkeysfile": "/global/authorized_keys"},
+                id="global-wins-over-match-all",
+            ),
+            pytest.param(
+                [
+                    "AuthorizedKeysFile /first",
+                    "AuthorizedKeysFile /second",
+                ],
+                {"authorizedkeysfile": "/first"},
+                id="first-value-wins",
+            ),
+        ],
+    )
+    def test_parse_ssh_config_map(
+        self, m_is_file, m_load_file, file_content, expected
+    ):
+        m_is_file.return_value = True
+        m_load_file.return_value = "\n".join(file_content)
+        assert expected == ssh_util.parse_ssh_config_map("some real file")
+
 
 class TestUpdateSshConfigLines:
     """Test the update_ssh_config_lines method."""
@@ -889,6 +941,58 @@ class TestMultipleSshAuthorizedKeysFile:
             exec_args = (user_bobby, sshd_config, user_keys, keys)
 
         self.execute_and_check(*exec_args)
+
+    @patch("cloudinit.ssh_util.pwd.getpwnam")
+    @patch("cloudinit.util.get_permissions")
+    @patch("cloudinit.util.get_owner")
+    @patch("cloudinit.util.get_group")
+    def test_single_user_match_section_ignored(
+        self, m_get_group, m_get_owner, m_get_permissions, m_getpwnam, tmpdir
+    ):
+        user_bobby = "bobby"
+        keys: Dict[str, str] = {}
+        users: Dict[str, FakePwEnt] = {}
+        mock_permissions = {
+            tmpdir.join("home", "bobby"): ("bobby", "bobby", 0o700),
+            tmpdir.join("home", "bobby", ".ssh"): ("bobby", "bobby", 0o700),
+            tmpdir.join("home", "bobby", ".ssh", "authorized_keys"): (
+                "bobby",
+                "bobby",
+                0o600,
+            ),
+            tmpdir.join("home", "bobby", ".ssh", "match_keys"): (
+                "bobby",
+                "bobby",
+                0o600,
+            ),
+        }
+
+        homes = self.create_fake_users(
+            [user_bobby],
+            mock_permissions,
+            m_get_group,
+            m_get_owner,
+            m_get_permissions,
+            m_getpwnam,
+            users,
+            tmpdir,
+        )
+        home = homes[0]
+
+        authorized_keys = self.create_user_authorized_file(
+            home, "authorized_keys", "rsa", keys
+        )
+        self.create_user_authorized_file(home, "match_keys", "ed25519", keys)
+
+        sshd_config = str(tmpdir.join("sshd_config"))
+        util.write_file(
+            sshd_config,
+            "AuthorizedKeysFile %h/.ssh/authorized_keys\n"
+            "Match User bobby\n"
+            "    AuthorizedKeysFile %h/.ssh/match_keys\n",
+        )
+
+        self.execute_and_check(user_bobby, sshd_config, authorized_keys, keys)
 
     @pytest.mark.parametrize("inverted", [False, True])
     @patch("cloudinit.ssh_util.pwd.getpwnam")
