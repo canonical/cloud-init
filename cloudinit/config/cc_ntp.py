@@ -450,6 +450,9 @@ def write_ntp_config_template(
     if not template_fn and not template:
         raise ValueError("Not template_fn or template provided")
 
+    # Back up any existing configuration before rendering a replacement.
+    rename_ntp_conf(confpath=path)
+
     params = {
         "servers": servers,
         "pools": pools,
@@ -562,7 +565,6 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     )
 
     supplemental_schema_validation(ntp_client_config)
-    rename_ntp_conf(confpath=ntp_client_config.get("confpath"))
 
     template_fn = None
     if not ntp_client_config.get("template"):

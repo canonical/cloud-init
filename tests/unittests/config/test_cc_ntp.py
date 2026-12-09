@@ -400,6 +400,29 @@ class TestNtp:
                 == util.load_text_file(confpath)
             )
 
+    def test_ntp_handler_cos_preserves_config_on_empty_cfg(
+        self, service_mocks, mocker, tmpdir, paths
+    ):
+        """COS keeps its default NTP config when no servers or pools given.
+
+        The COS template is intentionally not rendered for an empty ntp
+        config, so the pre-existing configuration must not be renamed away.
+        """
+        mycloud = get_cloud("cos", paths=paths)
+        confpath = os.path.join(tmpdir, "chrony.conf")
+        util.write_file(confpath, "vendor config\n")
+        ntpconfig = self._mock_ntp_client_config(
+            paths.cfgs["templates_dir"], distro="cos", client="chrony"
+        )
+        ntpconfig["confpath"] = confpath
+        m_select = mocker.patch("cloudinit.config.cc_ntp.select_ntp_client")
+        m_select.return_value = ntpconfig
+        with mock.patch.object(mycloud.distro, "manage_service"):
+            cc_ntp.handle("cc_ntp", {"ntp": {}}, mycloud, [])
+
+        assert "vendor config\n" == util.load_text_file(confpath)
+        assert not os.path.exists(confpath + ".dist")
+
     @mock.patch("cloudinit.config.cc_ntp.select_ntp_client")
     def test_ntp_handler_enabled_false(self, m_select):
         """Test ntp handler does not run if enabled: false"""
