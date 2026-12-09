@@ -849,3 +849,26 @@ class TestMetadataReader:
         reader._read_ec2_metadata = mock_read_ec2
         assert expected == reader.read_v2()
         assert 1 == mock_read_ec2.call_count
+
+    @responses.activate
+    def test__read_ec2_metadata_uses_configured_url(self):
+        """EC2 metadata is read from the configured IMDS URL."""
+        burl = "http://127.0.0.10"
+        responses.add(
+            responses.GET,
+            burl + "/latest/meta-data/",
+            body="instance-id\n",
+        )
+        responses.add(
+            responses.GET,
+            burl + "/latest/meta-data/instance-id",
+            body="i-00000001",
+        )
+        # The hardcoded link-local address must not be consulted.
+        responses.add(
+            responses.GET,
+            "http://169.254.169.254/latest/meta-data/",
+            status=404,
+        )
+        reader = openstack.MetadataReader(burl, retries=0, timeout=0.1)
+        assert {"instance-id": "i-00000001"} == reader._read_ec2_metadata()

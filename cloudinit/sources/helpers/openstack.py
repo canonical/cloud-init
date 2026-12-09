@@ -520,6 +520,7 @@ class MetadataReader(BaseReader):
 
     def _read_ec2_metadata(self):
         return ec2.get_instance_metadata(
+            metadata_address=self.base_path,
             ssl_details=self.ssl_details,
             timeout=self.timeout,
             retries=self.retries,
