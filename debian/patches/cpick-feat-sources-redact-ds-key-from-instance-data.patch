@@ -22,14 +22,6 @@ Credit: Kakeru Oi (GH: Martian028)
 Credit: Shogo Fukuoka (GH: mozqnet)
 
 CVE-2026-122155
----
- cloudinit/sources/__init__.py                 |  4 +-
- doc/rtd/explanation/instancedata.rst          | 22 ++++++----
- doc/rtd/reference/cli.rst                     |  5 +--
- doc/rtd/reference/datasources/lxd.rst         | 10 ++---
- .../datasources/test_lxd_discovery.py         |  1 -
- tests/unittests/sources/test_init.py          | 41 ++++++-------------
- 6 files changed, 34 insertions(+), 49 deletions(-)
 
 --- a/cloudinit/sources/__init__.py
 +++ b/cloudinit/sources/__init__.py
@@ -44,65 +36,6 @@ CVE-2026-122155
      )
  
      # True on datasources that may not see hotplugged devices reflected
---- a/doc/rtd/explanation/instancedata.rst
-+++ b/doc/rtd/explanation/instancedata.rst
-@@ -83,7 +83,9 @@ Sensitive data such as user passwords ma
- ``Cloud-init`` separates this sensitive data such that is it only readable by
- root. In the case that a non-root user attempts to read sensitive
- ``instance-data``, they will receive redacted data or the same warnings and
--text that occur if a variable does not exist.
-+text that occur if a variable does not exist. All datasource-crawled metadata
-+scoped under the ``ds`` key is considered sensitive, so the whole ``ds`` key
-+is redacted from ``instance-data`` for non-root users.
- 
- Example: Cloud config with ``instance-data``
- --------------------------------------------
-@@ -126,8 +128,8 @@ Example: CLI discovery of ``instance-dat
-    # List all top-level instance-data keys available
-    $ cloud-init query --list-keys
- 
--   # Introspect nested keys on an object
--   $ cloud-init query -f "{{ds.keys()}}"
-+   # Introspect nested keys on an object as root user.
-+   $ sudo cloud-init query -f "{{ds.keys()}}"
-    dict_keys(['meta_data', '_doc'])
- 
-    # Failure to reference valid dot-delimited key path on a known top-level key
-@@ -135,7 +137,7 @@ Example: CLI discovery of ``instance-dat
-    ERROR: instance-data 'v1' has no 'not_here'
- 
-    # Test expected value using valid instance-data key path
--   $ cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
-+   $ sudo cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
-    My AMI: ami-0fecc35d3c8ba8d60
- 
-    # The --format command renders jinja templates, this can also be used
-@@ -145,7 +147,7 @@ Example: CLI discovery of ``instance-dat
-      - {{ val }}
-      {% endfor %}
-      EOF
--   $ cloud-init query --format="$( cat test-templating.yaml )"
-+   $ sudo cloud-init query --format="$( cat test-templating.yaml )"
-    - instance_id
-    - dsmode
-    - local_hostname
---- a/doc/rtd/reference/datasources/lxd.rst
-+++ b/doc/rtd/reference/datasources/lxd.rst
-@@ -53,10 +53,10 @@ one of the following keys:
-     period or hyphen cannot use dot notation to access nested values. To support dot
-     notation, cloud-init provides an alias by converting each hyphen (-) and period (.)
-     character to an underscore (_). This means that an instance launched with
--    ``-c user.special-key=1FE321`` can be queried using standard jinja notation,
--    ``cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use the alias
--    notation ``cloud-init query --format "{{ds.config.user_special_key}}"`` or
--    ``cloud-init query ds.config.user_special_key``.
-+    ``-c user.special-key=1FE321`` can be queried as root using standard jinja notation,
-+    ``sudo cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use the alias
-+    notation ``sudo cloud-init query --format "{{ds.config.user_special_key}}"`` or
-+    ``sudo cloud-init query ds.config.user_special_key``.
- 
- 
- Configuration
 --- a/tests/integration_tests/datasources/test_lxd_discovery.py
 +++ b/tests/integration_tests/datasources/test_lxd_discovery.py
 @@ -90,7 +90,6 @@ def test_lxd_datasource_discovery(client

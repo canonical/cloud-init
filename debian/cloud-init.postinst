@@ -399,7 +399,7 @@ move_socket_fifo_to_share_dir() {
 }
 
 fix_redact_sensitive_instance_data() {
-    local oldver="$1" last_bad_ver="24.4.1-0ubuntu0~20.04.3+esm2" leeks="" sep=""
+    local oldver="$1" last_bad_ver="24.4.1-0ubuntu0~20.04.3+esm2" leaks="" sep=""
     local instance_data_file="/run/cloud-init/instance-data.json"
     dpkg --compare-versions "$oldver" le-nl "$last_bad_ver" || return 0
     [ -f "$instance_data_file" ] || return 0
@@ -412,7 +412,7 @@ fix_redact_sensitive_instance_data() {
         fi
     done
     if [ -n "$leaks" ]; then
-        echo "INFO: This system was impacted by CVE-2026-122155 and the following instance-data was world-readble: ($leaks)"
+        echo "INFO: This system was impacted by CVE-2026-122155 and the following instance-data was world-readable: ($leaks)"
 
         if [ -d /etc/update-motd.d ]; then
             cat > /etc/update-motd.d/93-cve-cloud-init <<EOF
@@ -433,7 +433,10 @@ EOF
         echo "INFO: Redacting exposed instance-metadata-sensitive fields for non-root users."
         # Load cached datasource, and rewrite instance-data.json which
         # redacts any sensitive fields without reboot.
-        python3 -c 'from cloudinit.sources import pkl_load; pkl_load("/var/lib/cloud/instance/obj.pkl").persist_instance_data()'
+        if ! python3 -c 'from cloudinit.sources import pkl_load; pkl_load("/var/lib/cloud/instance/obj.pkl").persist_instance_data()'; then
+            echo "INFO: Removed $instance_data_file. It will be recreated with redacted values for non-root users on next boot."
+            rm -f "$instance_data_file"
+        fi
     else
         echo "INFO: Removed $instance_data_file. It will be recreated with redacted values for non-root users on next boot."
         rm -f "$instance_data_file"
