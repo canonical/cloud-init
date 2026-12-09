@@ -440,6 +440,24 @@ class TestResizeZFS:
         )
         assert expected == get_status_from_device(dev, resized)
 
+    def test_nochange_message_names_dataset(self, common_mocks):
+        class MyResizer(cc_growpart.ResizeGrowFS):
+            def resize(self, diskdev, partnum, partdev, fs):
+                return (1024, 1024)  # old size, new size
+
+        resized = cc_growpart.resize_devices(
+            resizer=MyResizer(distro=self.distro),
+            devices=["zroot/ROOT/nochange"],
+            distro=self.distro,
+        )
+        assert resized == [
+            (
+                "zroot/ROOT/nochange",
+                cc_growpart.RESIZE.NOCHANGE,
+                "no change necessary (zroot/ROOT/nochange)",
+            )
+        ]
+
 
 class TestGetSize:
     # TODO: add tests for get_zfs_size()

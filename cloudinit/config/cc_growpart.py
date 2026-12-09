@@ -384,11 +384,15 @@ def _call_resizer(
     try:
         old, new = resizer.resize(disk, ptnum, blockdev, fs)
         if old == new:
+            if disk and ptnum:
+                target = "%s, %s" % (disk, ptnum)
+            else:
+                target = blockdev
             info.append(
                 (
                     devent,
                     RESIZE.NOCHANGE,
-                    "no change necessary (%s, %s)" % (disk, ptnum),
+                    "no change necessary (%s)" % target,
                 )
             )
         elif new is None or old is None:
