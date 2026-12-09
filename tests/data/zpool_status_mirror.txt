@@ -1,0 +1,15 @@
+  pool: rpool
+ state: ONLINE
+config:
+
+	NAME        STATE     READ WRITE CKSUM
+	rpool       ONLINE       0     0     0
+	  mirror-0  ONLINE       0     0     0
+	    sda3    ONLINE       0     0     0
+	    sdb3    ONLINE       0     0     0
+	logs
+	  sdc1      ONLINE       0     0     0
+	cache
+	  sdd1      ONLINE       0     0     0
+
+errors: No known data errors

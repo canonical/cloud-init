@@ -184,7 +184,7 @@ class TestResizefs:
         mount_point = "/"
 
         mount_info.return_value = (devpth, fs_type, mount_point)
-        zpool_info.return_value = disk
+        zpool_info.return_value = [disk]
         parse_mount.return_value = (devpth, fs_type, mount_point)
 
         cfg = {"resize_rootfs": True}
@@ -208,7 +208,7 @@ class TestResizefs:
         mount_point = "/"
 
         mount_info.return_value = (devpth, fs_type, mount_point)
-        zpool_info.return_value = disk
+        zpool_info.return_value = [disk]
         parse_mount.return_value = (devpth, fs_type, mount_point)
 
         cfg = {"resize_rootfs": True}
@@ -228,6 +228,29 @@ class TestResizefs:
         assert (
             ("zpool", "online", "-e", "zroot", "/dev/" + disk),
         ) == dresize.call_args[0]
+
+    @mock.patch("cloudinit.util.is_container", return_value=False)
+    @mock.patch("cloudinit.util.get_mount_info")
+    @mock.patch("cloudinit.config.cc_resizefs.get_device_info_from_zpool")
+    def test_handle_zfs_root_resizes_every_device(
+        self, zpool_info, mount_info, is_container
+    ):
+        """One zpool online -e command runs for each leaf device."""
+        mount_info.return_value = ("rpool/ROOT/default", "zfs", "/")
+        zpool_info.return_value = ["sda3", "sdb3"]
+
+        cfg = {"resize_rootfs": True}
+
+        with mock.patch("cloudinit.config.cc_resizefs.do_resize") as dresize:
+            with mock.patch(
+                "cloudinit.config.cc_resizefs.maybe_get_writable_device_path",
+                side_effect=lambda devpath, info: devpath,
+            ):
+                handle("cc_resizefs", cfg, cloud=None, args=[])
+        assert [
+            mock.call(("zpool", "online", "-e", "rpool", "sda3")),
+            mock.call(("zpool", "online", "-e", "rpool", "sdb3")),
+        ] == dresize.call_args_list
 
 
 class TestRootDevFromCmdline:
@@ -554,8 +577,21 @@ class TestZpool:
             "",
         )
         ret = get_device_info_from_zpool("vmzroot")
-        assert "gpt/system" == ret
+        assert ["gpt/system"] == ret
         m_os.path.exists.assert_called_with("/dev/zfs")
+
+    @mock.patch(M_PATH + "os")
+    @mock.patch("cloudinit.subp.subp")
+    def test_get_device_info_from_zpool_mirror(self, zpool_output, m_os):
+        """Expand every leaf of a mirror and ignore logs/cache devices."""
+        # mock /dev/zfs exists
+        m_os.path.exists.return_value = True
+        zpool_output.return_value = (
+            readResource("zpool_status_mirror.txt"),
+            "",
+        )
+        ret = get_device_info_from_zpool("rpool")
+        assert ["sda3", "sdb3"] == ret
 
     @mock.patch(M_PATH + "os")
     @mock.patch("cloudinit.subp.subp", return_value=("", ""))

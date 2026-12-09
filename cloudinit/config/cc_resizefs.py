@@ -11,9 +11,8 @@
 import errno
 import logging
 import os
-import re
 import stat
-from typing import Optional
+from typing import List, Tuple
 
 from cloudinit import lifecycle, subp, util
 from cloudinit.cloud import Cloud
@@ -130,12 +129,12 @@ RESIZE_FS_PREFIXES_CMDS = [
 RESIZE_FS_PRECHECK_CMDS = {"ufs": _can_skip_resize_ufs}
 
 
-def get_device_info_from_zpool(zpool) -> Optional[str]:
+def get_device_info_from_zpool(zpool) -> List[str]:
     # zpool has 10 second timeout waiting for /dev/zfs LP: #1760173
     log_warn = LOG.debug if util.is_container() else LOG.warning
     if not os.path.exists("/dev/zfs"):
         LOG.debug("Cannot get zpool info, no /dev/zfs")
-        return None
+        return []
     try:
         zpoolstatus, err = subp.subp(["zpool", "status", zpool])
         if err:
@@ -144,20 +143,52 @@ def get_device_info_from_zpool(zpool) -> Optional[str]:
                 err,
                 zpool,
             )
-            return None
+            return []
     except subp.ProcessExecutionError as err:
         log_warn("Unable to get zpool status of %s: %s", zpool, err)
-        return None
-    r = r".*(ONLINE).*"
-    for line in zpoolstatus.split("\n"):
-        if re.search(r, line) and zpool not in line and "state" not in line:
-            disk = line.split()[0]
-            LOG.debug('found zpool "%s" on disk %s', zpool, disk)
-            return disk
-    log_warn(
-        "No zpool found: [%s]: out: [%s] err: %s", zpool, zpoolstatus, err
-    )
-    return None
+        return []
+
+    # The config section is an indented tree with the pool at depth one,
+    # top-level vdevs such as mirror-0 at depth two and leaf devices below
+    # them. "zpool online -e" only expands leaf devices, and every leaf of a
+    # mirror or raidz must be expanded before the pool can use the new space.
+    # The logs, cache, spares and special sections follow the data vdevs and
+    # add no usable data space, so stop parsing at the first of them.
+    vdevs: List[Tuple[int, str, str]] = []
+    in_config = False
+    for line in zpoolstatus.splitlines():
+        if not in_config:
+            if line.strip() == "config:":
+                in_config = True
+            continue
+        if not line.strip():
+            continue
+        if line.strip().startswith("errors:"):
+            break
+        fields = line.split()
+        if fields[0] == "NAME":  # column header
+            continue
+        if len(fields) < 2:  # section header such as logs or cache
+            break
+        indented = line.replace("\t", "  ")
+        depth = (len(indented) - len(indented.lstrip())) // 2
+        vdevs.append((depth, fields[0], fields[1]))
+
+    devices = []
+    for index, (depth, name, state) in enumerate(vdevs):
+        has_children = index + 1 < len(vdevs) and vdevs[index + 1][0] > depth
+        if has_children or state != "ONLINE":
+            continue
+        LOG.debug('found zpool "%s" on disk %s', zpool, name)
+        devices.append(name)
+    if not devices:
+        log_warn(
+            "No zpool device found: [%s]: out: [%s] err: %s",
+            zpool,
+            zpoolstatus,
+            err,
+        )
+    return devices
 
 
 def can_skip_resize(fs_type, resize_what, devpth):
@@ -271,27 +302,15 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     # we will have to get the zpool name out of this
     # and set the resize_what variable to the zpool
     # so the _resize_zfs function gets the right attribute.
+    devpaths = [devpth]
     if fs_type == "zfs":
         zpool = devpth.split("/")[0]
-        devpth = get_device_info_from_zpool(zpool)
-        if not devpth:
-            return  # could not find device from zpool
+        devpaths = get_device_info_from_zpool(zpool)
+        if not devpaths:
+            return  # could not find devices from zpool
         resize_what = zpool
 
-    info = "dev=%s mnt_point=%s path=%s" % (devpth, mount_point, resize_what)
-    LOG.debug("resize_info: %s", info)
-
-    devpth = maybe_get_writable_device_path(devpth, info)
-    if not devpth:
-        return  # devpath was not a writable block device
-
     resizer = None
-    if can_skip_resize(fs_type, resize_what, devpth):
-        LOG.debug(
-            "Skip resize filesystem type %s for %s", fs_type, resize_what
-        )
-        return
-
     fstype_lc = fs_type.lower()
     for pfix, root_cmd in RESIZE_FS_PREFIXES_CMDS:
         if fstype_lc.startswith(pfix):
@@ -306,26 +325,52 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         )
         return
 
-    resize_cmd = resizer(resize_what, devpth)
-    LOG.debug(
-        "Resizing %s (%s) using %s", resize_what, fs_type, " ".join(resize_cmd)
-    )
-
-    if resize_root == NOBLOCK:
-        # Fork to a child that will run
-        # the resize command
-        util.fork_cb(
-            do_resize,
-            resize_cmd,
+    for devpth in devpaths:
+        info = "dev=%s mnt_point=%s path=%s" % (
+            devpth,
+            mount_point,
+            resize_what,
         )
-    else:
-        do_resize(resize_cmd)
-    action = "Resized"
-    if resize_root == NOBLOCK:
-        action = "Resizing (via forking)"
-    LOG.debug(
-        "%s root filesystem (type=%s, val=%s)", action, fs_type, resize_root
-    )
+        LOG.debug("resize_info: %s", info)
+
+        writable_devpth = maybe_get_writable_device_path(devpth, info)
+        if not writable_devpth:
+            continue  # devpath was not a writable block device
+
+        if can_skip_resize(fs_type, resize_what, writable_devpth):
+            LOG.debug(
+                "Skip resize filesystem type %s for %s",
+                fs_type,
+                resize_what,
+            )
+            continue
+
+        resize_cmd = resizer(resize_what, writable_devpth)
+        LOG.debug(
+            "Resizing %s (%s) using %s",
+            resize_what,
+            fs_type,
+            " ".join(resize_cmd),
+        )
+
+        if resize_root == NOBLOCK:
+            # Fork to a child that will run
+            # the resize command
+            util.fork_cb(
+                do_resize,
+                resize_cmd,
+            )
+        else:
+            do_resize(resize_cmd)
+        action = "Resized"
+        if resize_root == NOBLOCK:
+            action = "Resizing (via forking)"
+        LOG.debug(
+            "%s root filesystem (type=%s, val=%s)",
+            action,
+            fs_type,
+            resize_root,
+        )
 
 
 def do_resize(resize_cmd):
