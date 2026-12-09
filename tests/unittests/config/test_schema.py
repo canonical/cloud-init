@@ -1135,6 +1135,97 @@ class TestAnnotatedCloudconfigFile:
         out, _err = capsys.readouterr()
         assert out.strip() == expected_err.strip()
 
+    def test_annotated_problem_without_schemamark_annotates_first_line(
+        self,
+    ):
+        """Problems on the document root are annotated on the first line."""
+        content = "#cloud-config\nlvm: 1\nmount: 2\n"
+        _, schemamarks = load_with_marks(content[13:])
+        expected = dedent("""\
+            #cloud-config		# E1
+            lvm: 1
+            mount: 2
+
+            # Errors: -------------
+            # E1: Additional properties are not allowed
+
+            """)
+        assert expected == annotated_cloudconfig_file(
+            content,
+            schemamarks=schemamarks,
+            schema_errors=[
+                SchemaProblem("", "Additional properties are not allowed")
+            ],
+        )
+
+    def test_annotated_problem_under_alias_annotates_nearest_parent(self):
+        """Problems below a YAML alias use the nearest marked parent."""
+        content = "#cloud-config\nx: &a {install_type: 1}\nchef: *a\n"
+        _, schemamarks = load_with_marks(content[13:])
+        expected = dedent("""\
+            #cloud-config
+            x: &a {install_type: 1}
+            chef: *a		# E1
+
+            # Errors: -------------
+            # E1: 1 is not of type string
+
+            """)
+        assert expected == annotated_cloudconfig_file(
+            content,
+            schemamarks=schemamarks,
+            schema_errors=[
+                SchemaProblem("chef.install_type", "1 is not of type string")
+            ],
+        )
+
+    @skipUnlessJsonSchema()
+    def test_annotated_multiple_invalid_top_level_keys(
+        self, tmp_path: Path, capsys
+    ):
+        """Errors on the document root are annotated on the first line."""
+        expected_err = dedent("""\
+            #cloud-config		# E1
+            lvm: 1
+            mount: 2
+
+            # Errors: -------------
+            # E1: Additional properties are not allowed ('lvm', 'mount' were unexpected)
+            """)  # noqa: E501
+        config_file = tmp_path / "my.yaml"
+        config_file.write_text("#cloud-config\nlvm: 1\nmount: 2\n")
+        with pytest.raises(
+            SchemaValidationError,
+            match="errors: : Additional properties are not allowed",
+        ):
+            validate_cloudconfig_file(
+                str(config_file), get_schema(), annotate=True
+            )
+        out, _err = capsys.readouterr()
+        assert out.strip() == expected_err.strip()
+
+    @pytest.mark.parametrize(
+        "content,schema_type",
+        [
+            ("#cloud-config\n", SchemaType.CLOUD_CONFIG),
+            ("#cloud-config\n- a\n", SchemaType.CLOUD_CONFIG),
+            ("\n", SchemaType.NETWORK_CONFIG),
+        ],
+    )
+    def test_annotate_non_dict_document_raises_runtime_error(
+        self, tmp_path: Path, content: str, schema_type: SchemaType
+    ):
+        """Non-dict documents report an error instead of crashing."""
+        config_file = tmp_path / "my.yaml"
+        config_file.write_text(content)
+        with pytest.raises(RuntimeError, match="is not a YAML dict"):
+            validate_cloudconfig_file(
+                str(config_file),
+                get_schema(schema_type),
+                schema_type=schema_type,
+                annotate=True,
+            )
+
 
 @mock.patch(M_PATH + "read_cfg_paths")  # called by parse_args help docs
 class TestMain:
