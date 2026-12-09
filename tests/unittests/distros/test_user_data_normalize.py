@@ -57,10 +57,13 @@ class TestUGNormalize:
         assert "bob" in groups
         assert {} == users
 
-    def test_csv_groups(self):
+    @pytest.mark.parametrize(
+        "group_names", ("bob,joe,steve", "bob, joe, steve")
+    )
+    def test_csv_groups(self, group_names):
         distro = self._make_distro("ubuntu")
         ug_cfg = {
-            "groups": "bob,joe,steve",
+            "groups": group_names,
         }
         users, groups = self._norm(ug_cfg, distro)
         assert "bob" in groups

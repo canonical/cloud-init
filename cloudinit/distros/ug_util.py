@@ -24,7 +24,7 @@ LOG = logging.getLogger(__name__)
 # standard form used in the rest of cloud-init
 def _normalize_groups(grp_cfg):
     if isinstance(grp_cfg, str):
-        grp_cfg = grp_cfg.strip().split(",")
+        grp_cfg = grp_cfg.split(",")
 
     if isinstance(grp_cfg, list):
         c_grp_cfg: Dict[str, List[str]] = {}
@@ -42,7 +42,8 @@ def _normalize_groups(grp_cfg):
                     else:
                         c_grp_cfg.setdefault(k, []).append(v)
             elif isinstance(i, str):
-                if i not in c_grp_cfg:
+                i = i.strip()
+                if i and i not in c_grp_cfg:
                     c_grp_cfg[i] = []
             else:
                 raise TypeError(
@@ -53,6 +54,10 @@ def _normalize_groups(grp_cfg):
     groups = {}
     if isinstance(grp_cfg, dict):
         for grp_name, grp_members in grp_cfg.items():
+            if isinstance(grp_name, str):
+                grp_name = grp_name.strip()
+                if not grp_name:
+                    continue
             groups[grp_name] = util.uniq_merge_sorted(grp_members)
     else:
         raise TypeError(

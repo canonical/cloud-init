@@ -370,6 +370,17 @@ class TestHandleUsersGroups:
                 ),
             )
 
+    def test_handle_groups_are_stripped(self, m_user, m_group):
+        """Comma-separated group names are stripped of surrounding space."""
+        cfg = {"groups": "grp1, grp2"}
+        cloud = get_cloud(distro="ubuntu", sys_cfg={}, metadata={})
+        cc_users_groups.handle("modulename", cfg, cloud, None)
+        assert m_group.call_args_list == [
+            mock.call("grp1", []),
+            mock.call("grp2", []),
+        ]
+        m_user.assert_not_called()
+
 
 class TestUsersGroupsSchema:
     @pytest.mark.parametrize(
