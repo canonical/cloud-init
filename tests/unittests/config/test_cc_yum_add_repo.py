@@ -40,6 +40,22 @@ class TestConfig:
         with pytest.raises(IOError):
             util.load_text_file("/etc/yum.repos.d/epel_testing.repo")
 
+    def test_write_config_colliding_ids(self):
+        """Repo ids that canonicalize to the same name are both written."""
+        cfg = {
+            "yum_repos": {
+                "my-repo": {"baseurl": "http://dash.example/"},
+                "my repo": {"baseurl": "http://space.example/"},
+            },
+        }
+        cc_yum_add_repo.handle("yum_add_repo", cfg, None, [])
+        dash = util.load_text_file("/etc/yum.repos.d/my-repo.repo")
+        space = util.load_text_file("/etc/yum.repos.d/my-repo-1.repo")
+        assert "[my-repo]" in dash
+        assert "baseurl = http://dash.example/" in dash
+        assert "[my-repo-1]" in space
+        assert "baseurl = http://space.example/" in space
+
     def test_metalink_config(self):
         cfg = {
             "yum_repos": {

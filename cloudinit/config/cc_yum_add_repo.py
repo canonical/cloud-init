@@ -112,13 +112,30 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
                 repo_fn_pth,
             )
             continue
-        elif canon_repo_id in repo_locations:
-            LOG.info(
-                "Skipping repo %s, file %s already pending!",
-                repo_id,
-                repo_fn_pth,
+        if canon_repo_id in repo_locations:
+            # Distinct repo ids can canonicalize to the same name, e.g.
+            # "my repo" and "my-repo". Disambiguate rather than silently
+            # dropping the later repo.
+            base_repo_id = canon_repo_id
+            suffix = 1
+            while canon_repo_id in repo_locations:
+                canon_repo_id = "%s-%d" % (base_repo_id, suffix)
+                suffix += 1
+            repo_fn_pth = os.path.join(
+                repo_base_path, "%s.repo" % (canon_repo_id)
             )
-            continue
+            if os.path.exists(repo_fn_pth):
+                LOG.info(
+                    "Skipping repo %s, file %s already exists!",
+                    repo_id,
+                    repo_fn_pth,
+                )
+                continue
+            LOG.info(
+                "Repo %s collides with another repo id, using %s",
+                repo_id,
+                canon_repo_id,
+            )
         if not repo_config:
             repo_config = {}
         # Do some basic sanity checks/cleaning
