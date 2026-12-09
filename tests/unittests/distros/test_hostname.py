@@ -1,4 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
+import pytest
+
 from cloudinit.distros.parsers import hostname
 
 BASE_HOSTNAME = """
@@ -34,3 +36,11 @@ class TestHostnameHelper:
 bbbbd
 """
         assert str(hn).strip() == expected_out.strip()
+
+    @pytest.mark.parametrize("separator", [" ", "  ", "\t"])
+    def test_adjust_hostname_keeps_inline_comment_separated(self, separator):
+        # /etc/conf.d/hostname on Gentoo OpenRC is sourced by the shell, so
+        # a comment glued to the hostname value would be parsed as part of it.
+        hn = hostname.HostnameConf(f"blahblah{separator}# keep this comment")
+        hn.set_hostname("bbbbd")
+        assert str(hn) == f"bbbbd{separator}# keep this comment\n"

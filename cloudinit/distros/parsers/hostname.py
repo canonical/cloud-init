@@ -53,7 +53,11 @@ class HostnameConf:
         replaced = False
         for line_type, components in self._contents:
             if line_type == "hostname":
-                components[0] = str(your_hostname)
+                # Keep the whitespace that separated the hostname from an
+                # inline comment, otherwise the comment becomes part of the
+                # hostname value.
+                sep = components[0][len(components[0].rstrip()) :]
+                components[0] = str(your_hostname) + sep
                 replaced = True
         if not replaced:
             self._contents.append(("hostname", [str(your_hostname), ""]))
