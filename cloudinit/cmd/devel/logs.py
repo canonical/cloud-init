@@ -427,9 +427,8 @@ def collect_logs_cli(
 def handle_collect_logs_args(_name: str, args: argparse.Namespace) -> int:
     """Handle the CLI interface to the module.
 
-    Parse CLI args, redirect all exceptions to stderr, and return an exit code.
+    Redirect all exceptions to stderr, and return an exit code.
     """
-    args = get_parser().parse_args()
     try:
         collect_logs_cli(
             verbosity=args.verbosity,

@@ -1,5 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
+import argparse
 import glob
 import os
 import pathlib
@@ -88,6 +89,24 @@ class TestCollectLogs:
             RuntimeError, match="This command must be run as root"
         ):
             logs.collect_logs_cli("")
+
+    def test_handle_collect_logs_args_uses_parsed_args(self, mocker):
+        """Use the namespace parsed by main instead of parsing argv again."""
+        mocker.patch("sys.argv", ["cloud-init"])
+        m_collect = mocker.patch(f"{M_PATH}collect_logs_cli")
+        args = argparse.Namespace(
+            tarfile="custom.tar.gz",
+            verbosity=2,
+            redact_sensitive=True,
+            userdata=False,
+        )
+        assert 0 == logs.handle_collect_logs_args("collect-logs", args)
+        m_collect.assert_called_once_with(
+            verbosity=2,
+            tarfile="custom.tar.gz",
+            redact_sensitive=True,
+            include_userdata=False,
+        )
 
     def test_collect_logs_end_to_end(self, mocker, tmp_path):
         mocker.patch(f"{M_PATH}subp", side_effect=fake_subp)
