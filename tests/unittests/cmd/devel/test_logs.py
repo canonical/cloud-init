@@ -394,3 +394,12 @@ class TestCollectInstallerLogs:
             )
         else:
             assert not destination_dir.exists(), "Unexpected subiquity dir"
+
+
+class TestGetVarLibCloudInstanceHandlers:
+    def test_collects_instance_handler_files(self, tmp_path):
+        """Per-instance part-handlers are files below instance/handlers."""
+        handler = tmp_path / "instance" / "handlers" / "part-handler-000.py"
+        write_file(handler, "# part-handler")
+
+        assert handler in set(logs._get_var_lib_cloud(tmp_path))
