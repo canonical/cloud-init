@@ -219,7 +219,7 @@ def analyze_blame(name, args: argparse.Namespace) -> None:
     r = re.compile(r"(^\s+\d+\.\d+)", re.MULTILINE)
     idx = 0
     for idx, record in enumerate(
-        show.show_events(_get_events(infh), blame_format)
+        show.show_events(_get_events_or_exit(infh), blame_format)
     ):
         srecs = sorted(filter(r.match, record), reverse=True)
         outfh.write("-- Boot Record %02d --\n" % (idx + 1))
@@ -251,7 +251,7 @@ def analyze_show(name, args: argparse.Namespace) -> None:
     """
     infh, outfh = configure_io(args)
     for idx, record in enumerate(
-        show.show_events(_get_events(infh), args.print_format)
+        show.show_events(_get_events_or_exit(infh), args.print_format)
     ):
         outfh.write("-- Boot Record %02d --\n" % (idx + 1))
         outfh.write(
@@ -278,6 +278,20 @@ def _get_events(infile: IO) -> List[Dict[str, Union[str, float]]]:
     events, rawdata = show.load_events_infile(infile)
     if not events:
         events, _ = dump.dump_events(rawdata=rawdata)
+    return events
+
+
+def _get_events_or_exit(
+    infile: IO,
+) -> List[Dict[str, Union[str, float]]]:
+    """Return parsed events, exiting when the input has none."""
+    events = _get_events(infile)
+    if not events:
+        sys.stderr.write(
+            "No cloud-init events found in %s\n"
+            % getattr(infile, "name", "<unknown>")
+        )
+        sys.exit(1)
     return events
 
 

@@ -2,7 +2,7 @@ from collections import namedtuple
 
 import pytest
 
-from cloudinit.analyze import analyze_show
+from cloudinit.analyze import analyze_blame, analyze_show
 
 
 @pytest.fixture
@@ -22,3 +22,27 @@ class TestAnalyzeShow:
         with pytest.raises(SystemExit):
             analyze_show("dontcare", mock_io)
         assert capsys.readouterr().err == f"Empty file {mock_io.infile}\n"
+
+    def test_no_events_found(self, mock_io, capsys):
+        """Test analyze_show errors when the log has no parseable events."""
+        mock_io.infile.write_text("not a cloud-init log line\n")
+        with pytest.raises(SystemExit) as excinfo:
+            analyze_show("dontcare", mock_io)
+        assert excinfo.value.code == 1
+        assert capsys.readouterr().err == (
+            f"No cloud-init events found in {mock_io.infile}\n"
+        )
+
+
+class TestAnalyzeBlame:
+    """Test analyze_blame in cloudinit/analyze/__init__.py"""
+
+    def test_no_events_found(self, mock_io, capsys):
+        """Test analyze_blame errors when the log has no parseable events."""
+        mock_io.infile.write_text("not a cloud-init log line\n")
+        with pytest.raises(SystemExit) as excinfo:
+            analyze_blame("dontcare", mock_io)
+        assert excinfo.value.code == 1
+        assert capsys.readouterr().err == (
+            f"No cloud-init events found in {mock_io.infile}\n"
+        )
