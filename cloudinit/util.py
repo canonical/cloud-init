@@ -2214,7 +2214,7 @@ def safe_int(possible_int):
 
 def chmod(path, mode):
     real_mode = safe_int(mode)
-    if path and real_mode:
+    if path and real_mode is not None:
         with SeLinuxGuard(path):
             os.chmod(path, real_mode)
 

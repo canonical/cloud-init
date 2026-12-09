@@ -1760,6 +1760,25 @@ class TestGetCfgOptionListOrStr:
         assert [] == result
 
 
+class TestChmod:
+    def test_mode_zero_is_applied(self, tmp_path):
+        """Mode 0 is valid and must not be silently ignored."""
+        path = tmp_path / "file"
+        path.write_text("content")
+        os.chmod(str(path), 0o644)
+
+        util.chmod(str(path), 0)
+
+        assert 0 == stat.S_IMODE(os.stat(str(path)).st_mode)
+
+    def test_write_file_applies_mode_zero(self, tmp_path):
+        path = tmp_path / "file"
+
+        util.write_file(str(path), "content", mode=0)
+
+        assert 0 == stat.S_IMODE(os.stat(str(path)).st_mode)
+
+
 class TestWriteFile:
     def test_basic_usage(self, tmp_path):
         """Verify basic usage with default args."""
