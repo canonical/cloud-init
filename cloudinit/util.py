@@ -2574,10 +2574,7 @@ def parse_mount_info(path, mountinfo_lines, log=LOG, get_mnt_opts=False):
     /proc/$$/mountinfo."""
 
     path_elements = [e for e in path.split("/") if e]
-    devpth = None
-    fs_type = None
-    match_mount_point = None
-    match_mount_point_elements: Optional[List[str]] = None
+    mount_table: Dict[str, Dict[str, str]] = {}
     for i, line in enumerate(mountinfo_lines):
         parts = line.split()
 
@@ -2593,30 +2590,11 @@ def parse_mount_info(path, mountinfo_lines, log=LOG, get_mnt_opts=False):
             )
             return None
 
-        mount_point = parts[4]
-        mount_point_elements = [e for e in mount_point.split("/") if e]
-
-        # Ignore mounts deeper than the path in question.
-        if len(mount_point_elements) > len(path_elements):
-            continue
-
-        # Ignore mounts where the common path is not the same.
-        x = min(len(mount_point_elements), len(path_elements))
-        if mount_point_elements[0:x] != path_elements[0:x]:
-            continue
-
-        # Ignore mount points higher than an already seen mount
-        # point.
-        if match_mount_point_elements is not None and len(
-            match_mount_point_elements
-        ) > len(mount_point_elements):
-            continue
-
         # Find the '-' which terminates a list of optional columns to
         # find the filesystem type and the path to the device.  See
         # man 5 proc for the format of this file.
         try:
-            i = parts.index("-")
+            sep = parts.index("-")
         except ValueError:
             log.debug(
                 "Did not find column named '-' in line %d: %s", i + 1, line
@@ -2625,25 +2603,72 @@ def parse_mount_info(path, mountinfo_lines, log=LOG, get_mnt_opts=False):
 
         # Get the path to the device.
         try:
-            fs_type = parts[i + 1]
-            devpth = parts[i + 2]
+            fs_type = parts[sep + 1]
+            devpth = parts[sep + 2]
         except IndexError:
             log.debug(
                 "Too few columns after '-' column in line %d: %s", i + 1, line
             )
             return None
 
-        match_mount_point = mount_point
-        match_mount_point_elements = mount_point_elements
-        mount_options = parts[5]
+        mount_table[parts[0]] = {
+            "id": parts[0],
+            "parent": parts[1],
+            "mount_point": unescape_fstab_field(parts[4]),
+            "mount_options": parts[5],
+            "fs_type": fs_type,
+            "devpth": devpth,
+        }
+
+    def top_mount(parent_id, mount_point):
+        """Return the last mount stacked on mount_point over parent_id."""
+        stacked = [
+            mount
+            for mount in mount_table.values()
+            if mount["mount_point"] == mount_point
+            and mount["parent"] == parent_id
+        ]
+        return stacked[-1] if stacked else None
+
+    # Mounts form a tree through their parent mount IDs.  A path resolves
+    # to the topmost mount stacked on each directory along the way, so
+    # walk the tree instead of assuming the lines are sorted by depth.
+    match = next(
+        (
+            mount
+            for mount in mount_table.values()
+            if mount["mount_point"] == "/"
+        ),
+        None,
+    )
+    if match is None:
+        return None
+    mount_point = "/"
+    for element in [None, *path_elements]:
+        if element is not None:
+            mount_point = mount_point.rstrip("/") + "/" + element
+        seen = {match["id"]}
+        stacked = top_mount(match["id"], mount_point)
+        while stacked is not None and stacked["id"] not in seen:
+            seen.add(stacked["id"])
+            match = stacked
+            stacked = top_mount(match["id"], mount_point)
 
     if get_mnt_opts:
-        if devpth and fs_type and match_mount_point and mount_options:
-            return (devpth, fs_type, match_mount_point, mount_options)
-    else:
-        if devpth and fs_type and match_mount_point:
-            return (devpth, fs_type, match_mount_point)
-
+        if (
+            match["devpth"]
+            and match["fs_type"]
+            and match["mount_point"]
+            and match["mount_options"]
+        ):
+            return (
+                match["devpth"],
+                match["fs_type"],
+                match["mount_point"],
+                match["mount_options"],
+            )
+    elif match["devpth"] and match["fs_type"] and match["mount_point"]:
+        return (match["devpth"], match["fs_type"], match["mount_point"])
     return None
 
 

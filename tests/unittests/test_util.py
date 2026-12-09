@@ -2239,6 +2239,23 @@ class TestMountinfoParsing:
         ret = util.parse_mount("/var/tmp/cloud-init")
         assert ("vmzroot/var/tmp", "zfs", "/var/tmp") == ret
 
+    def test_overmounted_parent_mount_wins(self):
+        """A later mount of a parent hides earlier child mounts.
+
+        Mounts are listed in mount order, and a mount stacked on a
+        parent directory hides everything mounted below it earlier.
+        """
+        lines = [
+            "20 1 0:20 / / rw - ext4 /dev/sda1 rw",
+            "21 20 0:21 / /mnt rw - ext4 /dev/sda2 rw",
+            "22 21 0:22 / /mnt/sub rw - ext4 /dev/sda3 rw",
+            "23 21 0:23 / /mnt rw - ext4 /dev/sda4 rw",
+        ]
+        expected = ("/dev/sda4", "ext4", "/mnt")
+        # /mnt was mounted again after /mnt/sub, hiding it.
+        assert expected == util.parse_mount_info("/mnt/sub", lines)
+        assert expected == util.parse_mount_info("/mnt/sub/file", lines)
+
 
 class TestIsX86:
     def test_is_x86_matches_x86_types(self):
