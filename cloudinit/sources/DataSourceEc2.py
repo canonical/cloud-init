@@ -568,6 +568,12 @@ class DataSourceEc2(sources.DataSource):
                 self.default_update_events[EventScope.NETWORK].add(
                     EventType.BOOT_LEGACY
                 )
+        elif net_md is None:
+            # The minimum supported metadata API version (2009-04-04)
+            # predates the 'network' key, so its absence is expected. A
+            # warning here would be reported as a recoverable error by
+            # 'cloud-init status' and fail scripts waiting on a clean status.
+            LOG.debug("Metadata 'network' key not present.")
         else:
             LOG.warning("Metadata 'network' key not valid: %s.", net_md)
         return result

@@ -612,6 +612,40 @@ class TestEc2:
         assert {"cached": "data"} == ds.network_config
 
     @responses.activate
+    def test_network_config_property_no_network_key_does_not_warn(
+        self, mocker, tmpdir, caplog
+    ):
+        """Missing 'network' metadata key is not a warning.
+
+        The minimum supported EC2 metadata API version (2009-04-04) has no
+        'network' key. Warning on its absence is reported as a recoverable
+        error by 'cloud-init status', failing boot scripts that wait for a
+        clean status.
+        """
+        caplog.set_level(logging.DEBUG, logger="cloudinit")
+        md = copy.deepcopy(DEFAULT_METADATA)
+        del md["network"]
+        ds = self._setup_ds(
+            platform_data=self.valid_platform_data,
+            sys_cfg={"datasource": {"Ec2": {"strict_id": True}}},
+            md={"md": md},
+            mocker=mocker,
+            tmpdir=tmpdir,
+        )
+        with mock.patch(M_PATH_NET + "find_fallback_nic") as m_find_fallback:
+            m_find_fallback.return_value = "eth9"
+            ds.get_data()
+
+        assert ds.network_config is None
+        network_warnings = [
+            record
+            for record in caplog.records
+            if record.levelno >= logging.WARNING
+            and "network" in record.getMessage()
+        ]
+        assert network_warnings == []
+
+    @responses.activate
     def test_ec2_get_instance_id_refreshes_identity_on_upgrade(
         self, mocker, tmpdir
     ):
