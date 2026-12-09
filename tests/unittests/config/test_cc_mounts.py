@@ -458,6 +458,26 @@ class TestFstabHandling:
             fstab_new_content = fd.read()
             assert fstab_expected_content == fstab_new_content
 
+    def test_swapfile_entry_is_managed(self, mocker):
+        """A swapfile entry is tagged as cloud-init managed.
+
+        Without the tag the entry is not recognized on the next run and
+        gets duplicated in /etc/fstab.
+        """
+        mocker.patch(f"{M_PATH}handle_swapcfg", return_value="/swap.img")
+        self.mock_cloud.device_name_to_device = lambda path: None
+
+        cc_mounts.handle("", {}, self.mock_cloud, [])
+        cc_mounts.handle("", {}, self.mock_cloud, [])
+
+        with open(cc_mounts.FSTAB_PATH, "r") as fd:
+            fstab_new_content = fd.read()
+        assert (
+            "/swap.img\tnone\tswap\tsw,comment=cloudconfig\t0\t0"
+            in fstab_new_content
+        )
+        assert 1 == fstab_new_content.count("/swap.img")
+
     def test_no_change_fstab_sets_needs_mount_all(self):
         """verify unchanged fstab entries are mounted if not call mount -a"""
         fstab_original_content = textwrap.dedent(f"""

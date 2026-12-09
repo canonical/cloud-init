@@ -569,11 +569,12 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         updated_cfg, default_mount_options, fstab_devs, device_aliases, cloud
     )
     updated_cfg = remove_nonexistent_devices(updated_cfg)
-    updated_cfg = add_comment(updated_cfg)
 
     swapfile = handle_swapcfg(cfg.get("swap", {}))
     if swapfile:
         updated_cfg.append([swapfile, "none", "swap", "sw", "0", "0"])
+
+    updated_cfg = add_comment(updated_cfg)
 
     if not updated_cfg:
         # This will only be true if there is no mount configuration at all
