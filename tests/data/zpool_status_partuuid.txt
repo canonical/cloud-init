@@ -1,0 +1,9 @@
+  pool: rpool
+ state: ONLINE
+config:
+
+	NAME                                                       STATE     READ WRITE CKSUM
+	rpool                                                      ONLINE       0     0     0
+	  /dev/disk/by-partuuid/d2250236-f96c-4664-97a2-75369a4c8e47  ONLINE       0     0     0
+
+errors: No known data errors

@@ -137,7 +137,10 @@ def get_device_info_from_zpool(zpool) -> Optional[str]:
         LOG.debug("Cannot get zpool info, no /dev/zfs")
         return None
     try:
-        zpoolstatus, err = subp.subp(["zpool", "status", zpool])
+        # -P prints the full vdev path instead of only its last component,
+        # so vdevs referenced by a short name (for example a partition UUID)
+        # can be resolved to an existing block device.
+        zpoolstatus, err = subp.subp(["zpool", "status", "-P", zpool])
         if err:
             LOG.info(
                 "zpool status returned error: [%s] for zpool [%s]",

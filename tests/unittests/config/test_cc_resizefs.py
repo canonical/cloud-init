@@ -544,6 +544,35 @@ class TestResizefsSchema:
 
 class TestZpool:
     @mock.patch(M_PATH + "os")
+    @mock.patch(M_PATH + "util.is_container", return_value=False)
+    @mock.patch("cloudinit.subp.subp")
+    def test_get_device_info_from_zpool_full_path(
+        self, m_subp, m_is_container, m_os
+    ):
+        """Use zpool status -P so vdev paths are not truncated.
+
+        Without -P, zpool reports only the last path component (for
+        example a partition UUID), which cannot be stat'ed and therefore
+        prevents cc_resizefs from resizing a zfs root.
+        """
+        m_os.path.exists.return_value = True
+
+        def fake_subp(cmd):
+            output = readResource("zpool_status_partuuid.txt")
+            if "-P" not in cmd:
+                # Without -P, zpool prints only the last path component.
+                output = output.replace("/dev/disk/by-partuuid/", "")
+            return SubpResult(output, "")
+
+        m_subp.side_effect = fake_subp
+        ret = get_device_info_from_zpool("rpool")
+        assert (
+            "/dev/disk/by-partuuid/"
+            "d2250236-f96c-4664-97a2-75369a4c8e47" == ret
+        )
+        m_subp.assert_called_once_with(["zpool", "status", "-P", "rpool"])
+
+    @mock.patch(M_PATH + "os")
     @mock.patch("cloudinit.subp.subp")
     def test_get_device_info_from_zpool(self, zpool_output, m_os):
         # mock /dev/zfs exists
