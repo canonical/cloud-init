@@ -751,6 +751,45 @@ class TestAptSourceConfig:
         assert mirrors["PRIMARY"] == pmir
         assert mirrors["SECURITY"] == smir
 
+    def test_apt_v3_mirror_security_only(self):
+        """Configured security mirror is used when primary is not defined."""
+        smir = "http://my-security.ubuntu.com/ubuntu/"
+        cfg = {"security": [{"arches": ["default"], "uri": smir}]}
+        mycloud = get_cloud()
+        default_mirrors = cc_apt_configure.get_default_mirrors("amd64")
+
+        mirrors = cc_apt_configure.find_apt_mirror_info(
+            cfg, mycloud, arch="amd64"
+        )
+
+        assert default_mirrors["PRIMARY"] == mirrors["PRIMARY"]
+        assert smir == mirrors["SECURITY"]
+        assert default_mirrors["PRIMARY"] == mirrors["MIRROR"]
+
+    def test_apt_v3_mirror_security_only_keeps_datasource_primary(self):
+        """Configured security mirror overrides only the security mirror
+        provided by the datasource."""
+        smir = "http://my-security.ubuntu.com/ubuntu/"
+        ds_primary = "http://cloud-primary.ubuntu.com/ubuntu/"
+        cfg = {"security": [{"arches": ["default"], "uri": smir}]}
+        mycloud = get_cloud()
+
+        with mock.patch.object(
+            mycloud.datasource,
+            "get_package_mirror_info",
+            return_value={
+                "primary": ds_primary,
+                "security": "http://cloud-security.ubuntu.com/ubuntu/",
+            },
+        ):
+            mirrors = cc_apt_configure.find_apt_mirror_info(
+                cfg, mycloud, arch="amd64"
+            )
+
+        assert ds_primary == mirrors["PRIMARY"]
+        assert smir == mirrors["SECURITY"]
+        assert ds_primary == mirrors["MIRROR"]
+
     def test_apt_v3_mirror_arches(self):
         """test_apt_v3_mirror_arches - Test arches selection of mirror"""
         pmir = "http://my-primary.ubuntu.com/ubuntu/"

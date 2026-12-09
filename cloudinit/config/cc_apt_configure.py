@@ -939,6 +939,8 @@ def search_for_mirror_dns(configured, mirrortype, cfg, cloud):
 
 def update_mirror_info(pmirror, smirror, arch, cloud):
     """sets security mirror to primary if not defined.
+    If only the security mirror is defined, the primary mirror is taken from
+    the datasource or the distro defaults.
     returns defaults if no mirrors are defined"""
     if pmirror is not None:
         if smirror is None:
@@ -954,11 +956,14 @@ def update_mirror_info(pmirror, smirror, arch, cloud):
         m = mirror_info.copy()
         m["PRIMARY"] = m["primary"]
         m["SECURITY"] = m["security"]
-
-        return m
-
-    # if neither apt nor cloud configured mirrors fall back to
-    return get_default_mirrors(arch)
+    else:
+        # if neither apt nor cloud configured mirrors fall back to
+        m = get_default_mirrors(arch)
+    if smirror is not None:
+        m["SECURITY"] = smirror
+        if "security" in m:
+            m["security"] = smirror
+    return m
 
 
 def get_arch_mirrorconfig(cfg, mirrortype, arch):
