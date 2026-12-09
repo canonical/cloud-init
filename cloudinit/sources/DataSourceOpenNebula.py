@@ -454,8 +454,11 @@ def parse_shell_config(
     #   [1] key=value (for each preset variable)
     #   [2] unwanted content between second and third _start_
     #   [3] key=value (for each post set variable)
+    # Shells such as bash preset HOSTNAME, which would otherwise mask a
+    # context.sh assignment of the same value (GH-3177).
     bcmd = (
-        varprinter()
+        "unset HOSTNAME\n"
+        + varprinter()
         + "{\n%s\n\n:\n} > /dev/null\n" % content
         + varprinter()
         + "\n"

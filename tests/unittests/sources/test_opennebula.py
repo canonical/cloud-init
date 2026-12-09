@@ -1271,6 +1271,13 @@ class TestParseShellConfig:
         ret = ds.parse_shell_config(cfg)
         assert ret == {"foo": "bar", "xx": "foo"}
 
+    @pytest.mark.allow_subp_for("bash", "sh")
+    def test_hostname_in_environment(self, monkeypatch):
+        """A preset HOSTNAME must not mask it being set by context.sh."""
+        monkeypatch.setenv("HOSTNAME", "foo.example.com")
+        ret = ds.parse_shell_config("HOSTNAME=foo.example.com")
+        assert ret == {"HOSTNAME": "foo.example.com"}
+
 
 class TestGetPhysicalNicsByMac:
     @pytest.mark.parametrize(
