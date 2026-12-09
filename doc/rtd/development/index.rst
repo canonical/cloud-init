@@ -11,6 +11,25 @@ Understand contribution expectations
 
 Read and agree to abide by the `Code of Conduct`_.
 
+Acceptable use of AI
+====================
+
+AI-assisted contributions must meet these requirements:
+
+- Disclose which AI tools you used and how you used them.
+- Explain the motivation for each change
+- Limit to 3 open PRs
+- Provide adequate test coverage
+- Avoid single-line cosmetic documentation changes
+- Avoid superficial comments or reviews on others' contributions
+
+Authors are responsible for all content they submit, including code,
+commit messages, PR descriptions, issues, and comments. They must be
+able to explain and justify that content, including anything an AI tool
+writes on their behalf.
+
+Maintainers may close bulk or unreviewed AI-generated PRs without discussion.
+
 Sign the CLA
 ============
 
@@ -103,7 +122,8 @@ repository. Take special care when filling in the PR description template to
 include all requested information. Make sure to reference the issue in the PR
 description using the ``#<PR num>`` syntax and also include the PR number in
 the proposed commit message using ``Fixes GH-<PR num>`` at the end of the
-commit message.
+commit message. If the PR does not reference an issue, clearly explain the
+motivation for the proposed change.
 
 All CI jobs must pass. If a job fails that seems unrelated to your change, it
 may be a temporary issue with Github. Push an empty commit if you need to
