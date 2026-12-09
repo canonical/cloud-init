@@ -1248,6 +1248,11 @@ def get_hostname_fqdn(cfg, cloud, metadata_only=False):
                 hostname, is_default = cloud.get_hostname(
                     metadata_only=metadata_only
                 )
+            if fqdn == "localhost" and hostname and hostname != "localhost":
+                # The datasource had no local-hostname and fell back to the
+                # system default. Prefer the configured hostname rather than
+                # configuring the system as localhost.
+                fqdn = hostname
     return HostnameFqdnInfo(hostname, fqdn, is_default)
 
 

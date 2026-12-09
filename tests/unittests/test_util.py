@@ -730,6 +730,30 @@ class TestGetHostnameFqdn:
             mock.call(fqdn=True, metadata_only=False)
         ] == cloud.get_hostname.call_args_list
 
+    def test_get_hostname_fqdn_localhost_fqdn_uses_cfg_hostname(self):
+        """A localhost fqdn from the datasource must not override hostname."""
+        cloud = mock.MagicMock()
+        cloud.get_hostname.return_value = DataSourceHostname("localhost", True)
+        hostname, fqdn, _ = util.get_hostname_fqdn(
+            cfg={"hostname": "myhost"}, cloud=cloud
+        )
+        assert "myhost" == hostname
+        assert "myhost" == fqdn
+
+    def test_get_hostname_fqdn_keeps_localhost_default(self):
+        """The localhost fallback is kept when no hostname is configured."""
+        cloud = mock.MagicMock()
+        cloud.get_hostname.side_effect = (
+            DataSourceHostname("localhost", True),
+            DataSourceHostname("localhost", True),
+        )
+        hostname, fqdn, is_default = util.get_hostname_fqdn(
+            cfg={}, cloud=cloud
+        )
+        assert "localhost" == hostname
+        assert "localhost" == fqdn
+        assert is_default
+
     def test_get_hostname_fqdn_from_without_fqdn_or_hostname(self):
         """When cfg has neither hostname nor fqdn cloud.get_hostname."""
         cloud = mock.MagicMock()
