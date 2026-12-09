@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from threading import Event
-from typing import Union
+from typing import Optional, Union
 
 from cloudinit import dmi, performance, url_helper, util
 from cloudinit.registry import DictRegistry
@@ -212,6 +212,7 @@ class HyperVKvpReportingHandler(ReportingHandler):
         )
 
         self._vm_id = self.ZERO_GUID
+        self._dmi_vm_id: Optional[str] = None
         self._vm_id_lock = threading.Lock()
 
         self.publish_thread = threading.Thread(
@@ -262,17 +263,20 @@ class HyperVKvpReportingHandler(ReportingHandler):
         """Get vm_id, with DMI system-uuid fallback.
 
         If vm_id hasn't been set explicitly, falls back to reading
-        the system-uuid from DMI data.
+        the system-uuid from DMI data. The fallback is cached separately
+        so it never masks an explicit vm_id set later by the datasource.
         """
         with self._vm_id_lock:
-            if self._vm_id == self.ZERO_GUID:
+            if self._vm_id != self.ZERO_GUID:
+                return self._vm_id
+            if self._dmi_vm_id is None:
                 try:
                     system_uuid = dmi.read_dmi_data("system-uuid")
                     if system_uuid:
-                        self._vm_id = system_uuid.lower()
+                        self._dmi_vm_id = system_uuid.lower()
                 except Exception as e:
                     LOG.debug("Failed reading system-uuid for vm_id: %s", e)
-            return self._vm_id
+            return self._dmi_vm_id or self.ZERO_GUID
 
     @vm_id.setter
     def vm_id(self, value):

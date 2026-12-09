@@ -126,3 +126,29 @@ class TestGetKvpHandler:
         assert (
             handler.vm_id == kvp.handlers.HyperVKvpReportingHandler.ZERO_GUID
         )
+
+    def test_get_kvp_handler_sets_vm_id_after_dmi_fallback(
+        self, telemetry_reporter, mocker
+    ):
+        """The DMI fallback must not mask the Azure VM ID.
+
+        Reading vm_id before the datasource resolves it caches the DMI
+        system-uuid. get_kvp_handler() must still be able to set the
+        authoritative Azure VM ID afterwards.
+        """
+        system_uuid = "527c2691-029f-fe4c-b1f4-a4da7ebac2cf"
+        azure_vm_id = "91267c52-9f02-4cfe-b1f4-a4da7ebac2cf"
+        mocker.patch(
+            "cloudinit.reporting.handlers.dmi.read_dmi_data",
+            return_value=system_uuid,
+        )
+        mocker.patch(
+            "cloudinit.sources.azure.kvp.identity.query_vm_id",
+            return_value=azure_vm_id,
+        )
+
+        # Simulate an event encoded before vm_id is resolved.
+        assert system_uuid == telemetry_reporter.vm_id
+
+        assert telemetry_reporter is kvp.get_kvp_handler()
+        assert azure_vm_id == telemetry_reporter.vm_id
