@@ -623,6 +623,14 @@ class Renderer(renderer.Renderer):
 
         bridge_ndev_configs = {}
 
+        # Interface references in the network config are config ids (e.g. the
+        # netplan id), but a device is configured by the name it has at
+        # runtime, which set-name may have changed.
+        name_by_config_id = {
+            iface.get("config_id") or iface["name"]: iface["name"]
+            for iface in ns.iter_interfaces()
+        }
+
         bridge_filter = renderer.filter_by_type("bridge")
         for iface in ns.iter_interfaces(bridge_filter):
             iface_name = iface["name"]
@@ -635,6 +643,7 @@ class Renderer(renderer.Renderer):
 
             # Map each interface to its bridge
             for bridge_port in bridge_ports:
+                bridge_port = name_by_config_id.get(bridge_port, bridge_port)
                 bridge_link_info[bridge_port] = iface_name
 
             # ---- .netdev config for the bridge ----

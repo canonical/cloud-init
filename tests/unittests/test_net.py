@@ -5123,6 +5123,34 @@ class TestNetworkdRoundTrip:
         self.compare_dicts(actual, expected)
 
     @mock.patch("cloudinit.net.util.chownbyname", return_value=True)
+    def test_bridge_port_with_renamed_interface(self, m_chown):
+        """A bridge port is linked to its bridge by its runtime name.
+
+        The bridge references its ports by config id, while set-name
+        renames the device. The [Network] Bridge= entry must therefore be
+        written to the renamed interface's .network file.
+        """
+        entry = NETWORK_CONFIGS["v2-bridges-set-name"]
+        files = self._render_and_read(
+            network_config=yaml.safe_load(entry["yaml"])
+        )
+
+        nwk_fn = "/etc/systemd/network/10-cloud-init-baremetal0.network"
+        actual = self.create_conf_dict(files[nwk_fn].splitlines())
+        expected = self.create_conf_dict(
+            [
+                "[Match]",
+                "MACAddress=52:54:00:bd:8f:cb",
+                "Name=baremetal0",
+                "[Network]",
+                "Bridge=baremetal",
+                "DHCP=no",
+            ]
+        )
+
+        self.compare_dicts(actual, expected)
+
+    @mock.patch("cloudinit.net.util.chownbyname", return_value=True)
     def test_v2_dns(self, m_chown):
         nwk_fn = "/etc/systemd/network/10-cloud-init-eth0.network"
         entry = NETWORK_CONFIGS["v2-dns"]
