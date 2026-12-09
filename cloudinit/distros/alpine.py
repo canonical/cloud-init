@@ -31,6 +31,7 @@ NETWORK_FILE_HEADER = """\
 
 class Distro(distros.Distro):
     pip_package_name = "py3-pip"
+    usr_lib_exec = "/usr/libexec"
     keymap_path = "/usr/share/bkeymaps/"
     locale_conf_fn = "/etc/profile.d/50-cloud-init-locale.sh"
     network_conf_fn = "/etc/network/interfaces"

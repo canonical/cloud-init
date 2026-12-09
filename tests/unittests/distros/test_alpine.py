@@ -77,3 +77,15 @@ class TestAlpineShadowUserGroup:
         m_subp.assert_called_with(
             ["useradd", user, "-m"], logstring=["useradd", user, "-m"]
         )
+
+
+class TestAlpineUsrLibExec:
+    def test_usr_lib_exec_matches_meson_libexecdir(self):
+        """Helper tools are installed under libexecdir/cloud-init.
+
+        Alpine packages build with meson default libexecdir (/usr/libexec)
+        and do not override it, so runtime lookups must use /usr/libexec to
+        find tools such as write-ssh-key-fingerprints (GH-6588).
+        """
+        distro = distros.fetch("alpine")("alpine", {}, None)
+        assert "/usr/libexec" == distro.usr_lib_exec
