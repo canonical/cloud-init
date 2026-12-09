@@ -952,6 +952,32 @@ class TestValidateCloudConfigFile:
 
     @skipUnlessJsonSchema()
     @pytest.mark.parametrize("annotate", (True, False))
+    def test_validateconfig_file_raises_merged_part_errors(
+        self, annotate, tmpdir, capsys
+    ):
+        """Ignored merged config parts are errors even when config is valid."""
+        config_file = tmpdir.join("my.yaml")
+        config_file.write(
+            "#cloud-config\n"
+            "# Cloud-config part ignored SCHEMA_ERROR: cfg-invalid.yaml\n"
+            "hostname: valid-hostname\n"
+        )
+        with pytest.raises(
+            SchemaValidationError,
+            match="Ignored invalid user-data: cfg-invalid.yaml",
+        ):
+            validate_cloudconfig_file(
+                config_file.strpath, get_schema(), annotate=annotate
+            )
+        if annotate:
+            out, _err = capsys.readouterr()
+            assert (
+                "# Cloud-config part ignored SCHEMA_ERROR: cfg-invalid.yaml"
+                "\t\t# E1"
+            ) in out
+
+    @skipUnlessJsonSchema()
+    @pytest.mark.parametrize("annotate", (True, False))
     def test_validateconfig_file_strictly_validates_schema(
         self, annotate, tmpdir
     ):

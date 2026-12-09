@@ -1208,6 +1208,17 @@ def validate_cloudconfig_file(
             print(message)
         if errors:
             raise SchemaValidationError(schema_errors=errors) from e
+    else:
+        if errors:
+            if annotate:
+                print(
+                    annotated_cloudconfig_file(
+                        content,
+                        marks,
+                        schema_errors=errors,
+                    )
+                )
+            raise SchemaValidationError(schema_errors=errors)
     return True
 
 
