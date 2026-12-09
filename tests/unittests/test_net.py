@@ -5464,6 +5464,19 @@ class TestInterfaceHasOwnMac:
         m_read_sys_net_int.return_value = 2
         assert not interface_has_own_mac("eth0")
 
+    @pytest.mark.parametrize(
+        "driver,expected",
+        (("r8152", True), ("virtio_net", False), (None, False)),
+    )
+    @mock.patch("cloudinit.net.device_driver")
+    @mock.patch("cloudinit.net.read_sys_net_int", return_value=2)
+    def test_stolen_mac_allowed_only_for_r8152(
+        self, _m_read_sys_net_int, m_device_driver, driver, expected
+    ):
+        """r8152 reports a stolen mac for MAC pass-thru. See GH-6110."""
+        m_device_driver.return_value = driver
+        assert interface_has_own_mac("eth0") is expected
+
 
 @mock.patch(
     "cloudinit.net.is_openvswitch_internal_interface",
@@ -5547,7 +5560,10 @@ class TestGetInterfacesByMac:
         return name in self.data["vlans"]
 
     def _se_interface_has_own_mac(self, name):
-        return name in self.data["own_macs"]
+        return (
+            name in self.data["own_macs"]
+            or self.data["drivers"].get(name) == "r8152"
+        )
 
     def _se_get_ib_interface_hwaddr(self, name, ethernet_format):
         ib_hwaddr = self.data.get("ib_hwaddr", {})
@@ -5671,6 +5687,175 @@ class TestGetInterfacesByMac:
         }
         assert expected == result
 
+    def test_r8152_passthru_mac_is_included(self, mocks):
+        """An onboard NIC keeps its own MAC while a r8152 dock/USB NIC is
+        assigned a pass-thru (stolen) MAC of [onboard]+1.  The two do not
+        collide, so both must be enumerated.  See GH-6110."""
+        onboard_mac = "aa:aa:aa:aa:aa:10"
+        passthru_mac = "aa:aa:aa:aa:aa:11"  # [onboard_mac] + 1
+        self.data["macs"]["onboard0"] = onboard_mac
+        self.data["macs"]["usb0"] = passthru_mac
+        self.data["devices"].update({"onboard0", "usb0"})
+        self.data["own_macs"].append("onboard0")
+        self.data["drivers"]["usb0"] = "r8152"
+        # usb0 uses a pass-thru MAC and is intentionally NOT in own_macs
+        ret = net.get_interfaces_by_mac()
+        assert ret[onboard_mac] == "onboard0"
+        assert ret[passthru_mac] == "usb0"
+
+    def test_non_r8152_stolen_mac_is_excluded(self, mocks):
+        """A stolen MAC from any driver other than r8152 keeps the previous
+        behaviour and is excluded from the mapping."""
+        stolen_mac = "aa:aa:aa:aa:aa:20"
+        self.data["macs"]["inherit0"] = stolen_mac
+        self.data["devices"].add("inherit0")
+        self.data["drivers"]["inherit0"] = "some_virt_driver"
+        # inherit0 has a stolen mac (intentionally NOT in own_macs)
+        ret = net.get_interfaces_by_mac()
+        assert stolen_mac not in ret
+
+    def test_r8152_duplicate_passthru_macs_prefer_connected(self, mocks):
+        """Multiple Dell USB NICs are all assigned the same [mac]+1 pass-thru
+        address.  When they collide, prefer the interface that is connected
+        (has carrier), regardless of enumeration order."""
+        dup_mac = "aa:aa:aa:aa:aa:30"
+        self.data["macs"]["usb0"] = dup_mac
+        self.data["macs"]["usb1"] = dup_mac
+        self.data["drivers"]["usb0"] = "r8152"
+        self.data["drivers"]["usb1"] = "r8152"
+        # Enumerate the connected NIC (usb1) FIRST, and make it lexically
+        # greater, so a lexical tiebreak alone would wrongly pick usb0.
+        # The connected NIC must still win.
+        self.data["devices"] = ["usb1", "usb0"]
+        carrier = {"usb0": 0, "usb1": 1}
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+        # Check the reverse order, to prove the result is stable regardless of
+        # enumeration order.
+        self.data["devices"] = ["usb0", "usb1"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+    def test_r8152_duplicate_passthru_macs_none_connected_prefers_lexical(
+        self, mocks
+    ):
+        """When multiple r8152 pass-thru NICs share a MAC and none are
+        connected, fall back to a deterministic choice (the lexically smallest
+        name) so the result is stable across enumeration order."""
+        dup_mac = "aa:aa:aa:aa:aa:31"
+        self.data["macs"]["usb2"] = dup_mac
+        self.data["macs"]["usb1"] = dup_mac
+        self.data["drivers"]["usb2"] = "r8152"
+        self.data["drivers"]["usb1"] = "r8152"
+        # Enumerate the lexically-greater NIC (usb2) first to prove the choice
+        # does not depend on order; neither is connected.
+        self.data["devices"] = ["usb2", "usb1"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: 0,
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+        # Check the reverse order, to prove the result is stable regardless of
+        # enumeration order.
+        self.data["devices"] = ["usb1", "usb2"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: 0,
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+    @pytest.mark.parametrize(
+        "devices",
+        (
+            pytest.param(["dock0", "onboard0"], id="r8152_first"),
+            pytest.param(["onboard0", "dock0"], id="non_r8152_first"),
+        ),
+    )
+    @pytest.mark.parametrize(
+        "dock_carrier,onboard_carrier",
+        (
+            pytest.param(1, 0, id="only_dock_connected"),
+            pytest.param(1, 1, id="both_connected"),
+            pytest.param(0, 0, id="none_connected"),
+        ),
+    )
+    def test_r8152_passthru_mac_collides_with_non_r8152(
+        self, mocks, devices, dock_carrier, onboard_carrier
+    ):
+        """An r8152 pass-thru NIC sharing a MAC with a non-r8152 NIC is a
+        genuine duplicate MAC and must raise, regardless of enumeration order
+        or carrier state. The r8152 tiebreak only applies between two r8152
+        devices."""
+        shared_mac = "aa:aa:aa:aa:aa:40"
+        self.data["macs"]["onboard0"] = shared_mac
+        self.data["macs"]["dock0"] = shared_mac
+        self.data["own_macs"].append("onboard0")
+        self.data["drivers"]["onboard0"] = "e1000e"
+        self.data["drivers"]["dock0"] = "r8152"
+        self.data["devices"] = devices
+        carrier = {"dock0": dock_carrier, "onboard0": onboard_carrier}
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            with pytest.raises(RuntimeError, match="duplicate mac found"):
+                net.get_interfaces_by_mac()
+
+    @pytest.mark.parametrize(
+        "devices",
+        (
+            pytest.param(["eth0", "swp0"], id="ignored_driver_last"),
+            pytest.param(["swp0", "eth0"], id="ignored_driver_first"),
+        ),
+    )
+    def test_ignored_driver_mac_collides_with_other_driver(
+        self, mocks, devices
+    ):
+        """An ignored driver sharing a mac with another driver is dropped in
+        favour of the other driver, regardless of enumeration order."""
+        shared_mac = "aa:aa:aa:aa:aa:50"
+        for name, driver in (("eth0", "e1000e"), ("swp0", "mscc_felix")):
+            self.data["macs"][name] = shared_mac
+            self.data["drivers"][name] = driver
+            self.data["own_macs"].append(name)
+        self.data["devices"] = devices
+        assert net.get_interfaces_by_mac()[shared_mac] == "eth0"
+
+    def test_get_interfaces_resolves_known_collisions(self, mocks):
+        """Known collisions are resolved by get_interfaces; other interfaces
+        sharing a mac are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:60"
+        for name in ("usb0", "usb1"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "r8152"
+            self.data["devices"].add(name)
+        with mock.patch("cloudinit.net.read_sys_net_int", return_value=0):
+            ret = net.get_interfaces()
+        assert [i[0] for i in ret if i[1] == dup_mac] == ["usb0"]
+
+    def test_get_interfaces_keeps_unknown_collisions(self, mocks):
+        """Interfaces sharing a mac with no known rule are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:61"
+        for name in ("eth8", "eth9"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "e1000e"
+            self.data["own_macs"].append(name)
+            self.data["devices"].add(name)
+        ret = net.get_interfaces()
+        assert len([i for i in ret if i[1] == dup_mac]) == 2
+
 
 @pytest.mark.parametrize("driver", ("mscc_felix", "fsl_enetc", "qmi_wwan"))
 @mock.patch("cloudinit.net.get_sys_class_path")
@@ -5700,8 +5885,8 @@ class TestDuplicateMac:
         with does_not_raise():
             net.get_interfaces_by_mac()
         pattern = (
-            "Ignoring duplicate macs from 'swp[0-1]' and 'swp[0-1]' due to "
-            f"driver '{driver}'."
+            "Ignoring duplicate mac '9a:57:7d:78:47:c0' from 'swp1' \\(%s\\)"
+            " due to ignored drivers; keeping 'swp0'." % driver
         )
         assert re.search(pattern, caplog.text)
 
