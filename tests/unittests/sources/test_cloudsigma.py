@@ -81,6 +81,15 @@ class TestDataSourceCloudSigma:
         assert ds.platform_type == "cloudsigma"
         assert ds.subplatform == "cepko (/dev/ttyS1)"
 
+    def test_dsmode_disabled(self, ds):
+        """Disabled dsmode from server metadata stops the datasource."""
+        context = copy.deepcopy(SERVER_CONTEXT)
+        context["meta"]["cloudinit-dsmode"] = "disabled"
+        ds.cepko = CepkoMock(context)
+
+        assert ds.get_data() is False
+        assert ds.dsmode == sources.DSMODE_DISABLED
+
     def test_metadata(self, ds):
         ds.get_data()
         assert ds.metadata == SERVER_CONTEXT
