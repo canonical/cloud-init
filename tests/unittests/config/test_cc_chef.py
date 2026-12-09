@@ -40,13 +40,15 @@ class TestInstallChefOmnibus:
         responses.add(
             responses.GET, cc_chef.OMNIBUS_URL, body=response, status=200
         )
-        ret = (None, None)  # stdout, stderr but capture=False
+        ret = cc_chef.subp.SubpResult("", "")
         distro = mock.Mock()
 
         with mock.patch(
             "cloudinit.config.cc_chef.subp_blob_in_tempfile", return_value=ret
         ) as m_subp_blob:
-            cc_chef.install_chef_from_omnibus(distro=distro)
+            cc_chef.install_chef_from_omnibus(
+                distro=distro, license_key="my-license-key"
+            )
         # admittedly whitebox, but assuming subp_blob_in_tempfile works
         # this should be fine.
         assert [
@@ -54,8 +56,9 @@ class TestInstallChefOmnibus:
                 blob=response,
                 args=[],
                 basename="chef-omnibus-install",
-                capture=False,
+                capture=True,
                 distro=distro,
+                update_env={"CHEF_LICENSE_KEY": "my-license-key"},
             )
         ] == m_subp_blob.call_args_list
 
@@ -70,26 +73,30 @@ class TestInstallChefOmnibus:
             contents = f'#!/bin/bash\necho "Hi Mom" > {tmpdir}/chef.out'
 
         m_rdurl.return_value = FakeURLResponse()
+        m_subp_blob.return_value = cc_chef.subp.SubpResult("", "")
 
         distro = mock.Mock()
-        cc_chef.install_chef_from_omnibus(distro=distro)
+        cc_chef.install_chef_from_omnibus(distro=distro, license_key="key")
         expected_kwargs = {
             "retries": cc_chef.OMNIBUS_URL_RETRIES,
             "url": cc_chef.OMNIBUS_URL,
         }
         assert expected_kwargs == m_rdurl.call_args_list[0][1]
-        cc_chef.install_chef_from_omnibus(retries=10, distro=distro)
+        cc_chef.install_chef_from_omnibus(
+            retries=10, distro=distro, license_key="key"
+        )
         expected_kwargs = {"retries": 10, "url": cc_chef.OMNIBUS_URL}
         cc_chef.install_chef_from_omnibus(
-            retries=10, distro=distro, omnibus_version="2.0"
+            retries=10, distro=distro, omnibus_version="2.0", license_key="key"
         )
         assert expected_kwargs == m_rdurl.call_args_list[1][1]
         expected_subp_kwargs = {
             "args": ["-v", "2.0"],
             "basename": "chef-omnibus-install",
             "blob": m_rdurl.return_value.contents,
-            "capture": False,
+            "capture": True,
             "distro": distro,
+            "update_env": {"CHEF_LICENSE_KEY": "key"},
         }
         assert expected_subp_kwargs == m_subp_blob.call_args_list[2][1]
 
@@ -103,16 +110,20 @@ class TestInstallChefOmnibus:
         chef_outfile = tmpdir / "chef.out"
         response = '#!/bin/bash\necho "Hi Mom" > {0}'.format(chef_outfile)
         responses.add(responses.GET, cc_chef.OMNIBUS_URL, body=response)
+        m_subp_blob.return_value = cc_chef.subp.SubpResult("", "")
         distro = mock.Mock()
-        cc_chef.install_chef_from_omnibus(distro=distro, omnibus_version="2.0")
+        cc_chef.install_chef_from_omnibus(
+            distro=distro, omnibus_version="2.0", license_key="key"
+        )
 
         called_kwargs = m_subp_blob.call_args_list[0][1]
         expected_kwargs = {
             "args": ["-v", "2.0"],
             "basename": "chef-omnibus-install",
             "blob": response.encode("utf-8"),
-            "capture": False,
+            "capture": True,
             "distro": distro,
+            "update_env": {"CHEF_LICENSE_KEY": "key"},
         }
         assert expected_kwargs == called_kwargs
 
@@ -182,6 +193,44 @@ class TestInstallChefOmnibus:
         assert "REDACTED" in e.value.stdout
         assert "REDACTED" in e.value.stderr
         assert 1 == e.value.exit_code
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    def test_install_chef_from_omnibus_requires_a_license(self, m_rdurl):
+        """Without a license key or license_id, nothing is downloaded."""
+        with pytest.raises(ValueError, match="requires a license"):
+            cc_chef.install_chef_from_omnibus(distro=mock.Mock())
+        with pytest.raises(ValueError, match="requires a license"):
+            cc_chef.install_chef_from_omnibus(
+                distro=mock.Mock(), url=cc_chef.OMNIBUS_URL + "?license_id="
+            )
+        assert not m_rdurl.called
+
+    @mock.patch("cloudinit.config.cc_chef.url_helper.readurl")
+    @mock.patch("cloudinit.config.cc_chef.subp_blob_in_tempfile")
+    def test_install_chef_from_omnibus_accepts_license_id_in_url(
+        self, m_subp_blob, m_rdurl, capsys
+    ):
+        """A license_id in omnibus_url is enough, and is redacted."""
+        url = cc_chef.OMNIBUS_URL + "?license_id=free-my-id"
+        m_rdurl.return_value.contents = b"#!/bin/bash"
+        m_subp_blob.return_value = cc_chef.subp.SubpResult(
+            "Getting information for chef with license_id free-my-id\n",
+            "warning: free-my-id expires soon\n",
+        )
+        distro = mock.Mock()
+        cc_chef.install_chef_from_omnibus(distro=distro, url=url)
+
+        assert url == m_rdurl.call_args_list[0][1]["url"]
+        assert {
+            "args": [],
+            "basename": "chef-omnibus-install",
+            "blob": b"#!/bin/bash",
+            "capture": True,
+            "distro": distro,
+        } == m_subp_blob.call_args_list[0][1]
+        out, err = capsys.readouterr()
+        assert "Getting information for chef with license_id REDACTED\n" == out
+        assert "warning: REDACTED expires soon\n" == err
 
     @mock.patch("cloudinit.config.cc_chef.install_chef_from_omnibus")
     def test_install_chef_passes_chef_license_key(self, m_install_omnibus):
@@ -513,10 +562,6 @@ class TestBootCMDSchema:
                 "chef.node_name: 1 is not of type 'string'",
             ),
             (
-                {"chef": {"install_type": "gems"}},
-                "chef: 'chef_license_key' is a required property",
-            ),
-            (
                 {"chef": {"chef_license_key": 1}},
                 "chef.chef_license_key: 1 is not of type 'string'",
             ),
@@ -600,6 +645,22 @@ class TestBootCMDSchema:
         schema = get_schema()
         with pytest.raises(SchemaValidationError, match=error_msg):
             validate_cloudconfig_schema(config, schema, strict=True)
+
+    @skipUnlessJsonSchema()
+    def test_schema_does_not_require_chef_license_key(self):
+        """Configs without chef_license_key, such as omnibus installs with a
+        license_id in omnibus_url, stay valid."""
+        validate_cloudconfig_schema(
+            {
+                "chef": {
+                    "install_type": "omnibus",
+                    "omnibus_url": "https://example.com/install.sh"
+                    "?license_id=free-my-id",
+                }
+            },
+            get_schema(),
+            strict=True,
+        )
 
 
 class TestHelpers:

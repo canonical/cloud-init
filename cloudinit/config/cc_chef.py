@@ -14,7 +14,8 @@ import logging
 import os
 import shutil
 import sys
-from typing import List
+from typing import List, Optional
+from urllib.parse import parse_qs, urlparse
 
 from cloudinit import subp, temp_utils, templater, url_helper, util
 from cloudinit.cloud import Cloud
@@ -295,11 +296,11 @@ def subp_blob_in_tempfile(blob, distro: Distro, args: list, **kwargs):
 
 def install_chef_from_omnibus(
     distro: Distro,
-    url=None,
-    retries=None,
-    omnibus_version=None,
-    license_key=None,
-):
+    url: Optional[str] = None,
+    retries: Optional[int] = None,
+    omnibus_version: Optional[str] = None,
+    license_key: Optional[str] = None,
+) -> None:
     """Install an omnibus unified package from url.
 
     @param url: URL where blob of chef content may be downloaded. Defaults to
@@ -308,15 +309,26 @@ def install_chef_from_omnibus(
         Defaults to OMNIBUS_URL_RETRIES
     @param omnibus_version: Optional version string to require for omnibus
         install.
-    @param license_key: Optional Chef license key, required by Chef to
-        download its packages. It is passed to the install script in the
-        CHEF_LICENSE_KEY environment variable, and redacted from the
-        script's output before that output is written out.
+    @param license_key: Optional Chef license key. Chef requires a license
+        to download its packages, given either as this key or as a
+        license_id query parameter in url. The key is passed to the install
+        script in the CHEF_LICENSE_KEY environment variable. Both are
+        redacted from the script's output before that output is written out.
+    @raises ValueError: if neither license_key nor a license_id in url is
+        provided.
     """
     if url is None:
         url = OMNIBUS_URL
     if retries is None:
         retries = OMNIBUS_URL_RETRIES
+    url_license_ids = parse_qs(urlparse(url).query).get("license_id", [])
+    secrets = [s for s in [license_key, *url_license_ids] if s]
+    if not secrets:
+        raise ValueError(
+            "Chef requires a license to download its packages: set"
+            " chef_license_key or add a license_id query parameter to"
+            " omnibus_url"
+        )
 
     if omnibus_version is None:
         args = []
@@ -325,9 +337,9 @@ def install_chef_from_omnibus(
     content = url_helper.readurl(url=url, retries=retries).contents
 
     def redact(text):
-        if not text or not license_key:
-            return text
-        return text.replace(license_key, "REDACTED")
+        for secret in secrets:
+            text = text.replace(secret, "REDACTED") if text else text
+        return text
 
     kwargs = {}
     if license_key:
@@ -339,13 +351,10 @@ def install_chef_from_omnibus(
             blob=content,
             args=args,
             basename="chef-omnibus-install",
-            capture=bool(license_key),
+            capture=True,
             **kwargs,
         )
     except subp.ProcessExecutionError as exc:
-        if not license_key:
-            raise
-
         raise subp.ProcessExecutionError(
             stdout=redact(exc.stdout),
             stderr=redact(exc.stderr),
@@ -356,19 +365,11 @@ def install_chef_from_omnibus(
             errno=getattr(exc, "errno", None),
         ) from None
 
-    if not license_key:
-        return result
-
-    result = subp.SubpResult(
-        redact(result.stdout),
-        redact(result.stderr),
-    )
-    sys.stdout.write(result.stdout or "")
-    sys.stderr.write(result.stderr or "")
-    return result
+    sys.stdout.write(redact(result.stdout) or "")
+    sys.stderr.write(redact(result.stderr) or "")
 
 
-def install_chef(cloud: Cloud, chef_cfg):
+def install_chef(cloud: Cloud, chef_cfg: dict) -> bool:
     # If chef is not installed, we install chef based on 'install_type'
     install_type = util.get_cfg_option_str(
         chef_cfg, "install_type", "packages"
