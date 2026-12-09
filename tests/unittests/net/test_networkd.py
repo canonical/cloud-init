@@ -469,6 +469,23 @@ network:
 """
 
 
+V1_CONFIG_BRIDGE_PORT_PARAMS = """\
+network:
+  version: 1
+  config:
+    - type: physical
+      name: eth3
+    - type: physical
+      name: eth4
+    - type: bridge
+      name: br0
+      bridge_interfaces: [eth3, eth4]
+      params:
+        bridge_pathcost: ["eth3 50", "eth4 75"]
+        bridge_portprio: ["eth3 28", "eth4 14"]
+"""
+
+
 class TestNetworkdRenderState:
     def _parse_network_state_from_config(self, config):
         with mock.patch("cloudinit.net.network_state.get_interfaces_by_mac"):
@@ -496,6 +513,18 @@ class TestNetworkdRenderState:
         assert rendered_content["eth0"] == V2_CONFIG_SET_NAME_RENDERED_ETH0
         assert "ens92" in rendered_content
         assert rendered_content["ens92"] == V2_CONFIG_SET_NAME_RENDERED_ETH1
+
+    def test_networkd_render_v1_bridge_port_params(self):
+        """v1 bridge path-cost/port-priority render per port."""
+        with mock.patch("cloudinit.net.get_interfaces_by_mac"):
+            ns = self._parse_network_state_from_config(
+                V1_CONFIG_BRIDGE_PORT_PARAMS
+            )
+            renderer = networkd.Renderer()
+            rendered_content = renderer._render_content(ns)
+
+        assert "[Bridge]\nCost=50\nPriority=28\n" in rendered_content["eth3"]
+        assert "[Bridge]\nCost=75\nPriority=14\n" in rendered_content["eth4"]
 
     def test_networkd_render_dhcp_yes_with_dhcp_overrides(self):
         with mock.patch("cloudinit.net.get_interfaces_by_mac"):

@@ -54,6 +54,17 @@ def _normalize_value(data: Any) -> Any:
     return data
 
 
+def _port_params(value):
+    """Normalize bridge port parameters to a ``{port: value}`` mapping.
+
+    Network config v1 carries them as a list of ``"port value"`` strings
+    while v2 uses a mapping.
+    """
+    if isinstance(value, list):
+        return dict(item.split() for item in value)
+    return value
+
+
 class CfgParser:
     def __init__(self):
         self.conf_dict = {
@@ -668,11 +679,13 @@ class Renderer(renderer.Renderer):
 
             val = iface.get("bridge_pathcost")
             if val:
-                bridge_link_info["path-cost"][iface_name] = val
+                bridge_link_info["path-cost"][iface_name] = _port_params(val)
 
             val = iface.get("bridge_portprio")
             if val:
-                bridge_link_info["port-priority"][iface_name] = val
+                bridge_link_info["port-priority"][iface_name] = _port_params(
+                    val
+                )
 
             bridge_ndev_configs[iface_name] = cfg.get_final_conf()
 
