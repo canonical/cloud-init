@@ -184,6 +184,19 @@ class TestGenerateResolvConf:
             mock.call(mock.ANY, expected_content, mode=mock.ANY)
         ] == m_write_file.call_args_list
 
+    @mock.patch("cloudinit.templater.util.write_file")
+    def test_domain_rendered_for_systemd_resolved(self, m_write_file):
+        """domain is applied as a search domain by systemd-resolved."""
+        tmpl_fn = cloud_init_project_dir(
+            "templates/systemd.resolved.conf.tmpl"
+        )
+        generate_resolv_conf(
+            tmpl_fn, {"domain": "example.com"}, "/etc/systemd/resolved.conf"
+        )
+
+        content = m_write_file.call_args[0][1]
+        assert "Domains=example.com" in content.splitlines()
+
 
 class TestResolvConfSchema:
     @pytest.mark.parametrize(

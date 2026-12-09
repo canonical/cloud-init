@@ -12,4 +12,6 @@ DNS={% for server in nameservers %}{{server}} {% endfor %}
 
 {% if searchdomains is defined %}
 Domains={% for search in searchdomains %}{{search}} {% endfor %}
+{% elif domain is defined %}
+Domains={{domain}}
 {% endif %}
