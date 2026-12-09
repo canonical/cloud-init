@@ -394,3 +394,21 @@ class TestCollectInstallerLogs:
             )
         else:
             assert not destination_dir.exists(), "Unexpected subiquity dir"
+
+
+class TestGetVarLibCloud:
+    @pytest.mark.parametrize(
+        "seed_file",
+        (
+            "seed/nocloud-net/user-data",
+            "seed/config_drive/openstack/latest/meta_data.json",
+        ),
+    )
+    def test_collects_seed_files_nested_below_seed_dir(
+        self, tmp_path, seed_file
+    ):
+        """Seed files live in subdirectories of seed/, not directly in it."""
+        path = tmp_path / seed_file
+        write_file(path, "seed data")
+
+        assert path in set(logs._get_var_lib_cloud(tmp_path))

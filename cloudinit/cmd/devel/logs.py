@@ -283,7 +283,7 @@ def _get_var_lib_cloud(cloud_dir: pathlib.Path) -> Iterator[pathlib.Path]:
     return itertools.chain(
         cloud_dir.glob("data/*"),
         cloud_dir.glob("handlers/*"),
-        cloud_dir.glob("seed/*"),
+        cloud_dir.glob("seed/**/*"),
         (p for p in cloud_dir.glob("instance/*") if p.is_file()),
         cloud_dir.glob("instance/handlers"),
     )
