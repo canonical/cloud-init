@@ -905,7 +905,10 @@ class DataSource(CloudInitPickleMixin, metaclass=abc.ABCMeta):
         else:
             # if there is an ipv4 address in 'local-hostname', then
             # make up a hostname (LP: #475354) in format ip-xx.xx.xx.xx
-            lhost = self.metadata["local-hostname"]
+            # Metadata may be YAML or JSON, where an unquoted numeric
+            # hostname is parsed as an int. Coerce it to str before any
+            # string handling (GH-3755).
+            lhost = str(self.metadata["local-hostname"])
             if net.is_ipv4_address(lhost):
                 toks = []
                 if resolve_ip:

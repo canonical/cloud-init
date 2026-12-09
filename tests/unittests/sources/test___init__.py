@@ -122,6 +122,35 @@ class TestNetworkConfigHook:
         assert 1 == restored.hook_calls
 
 
+class TestGetHostname:
+    @pytest.fixture
+    def datasource(self) -> sources.DataSource:
+        return sources.DataSource(
+            sys_cfg={}, distro=mock.MagicMock(), paths=mock.MagicMock()
+        )
+
+    @pytest.mark.parametrize(
+        "local_hostname, expected_hostname, expected_fqdn",
+        (
+            # Metadata is YAML or JSON, so an unquoted numeric hostname
+            # arrives as an int (GH-3755).
+            (1234, "1234", "1234"),
+            ("nocloud", "nocloud", "nocloud"),
+            ("host.example.com", "host", "host.example.com"),
+        ),
+    )
+    def test_local_hostname_scalars(
+        self,
+        datasource,
+        local_hostname,
+        expected_hostname,
+        expected_fqdn,
+    ):
+        datasource.metadata = {"local-hostname": local_hostname}
+        assert expected_hostname == datasource.get_hostname().hostname
+        assert expected_fqdn == datasource.get_hostname(fqdn=True).hostname
+
+
 @pytest.mark.parametrize(
     "m_cmdline, expected_ds",
     (
