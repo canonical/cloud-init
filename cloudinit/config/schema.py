@@ -329,6 +329,26 @@ def _validator(
         yield error_type(msg, schema.get("deprecated_version", "devel"))
 
 
+def _single_missing_required(errors, instance) -> Optional[str]:
+    """Return the lone missing required property of a failed alternative.
+
+    Only alternatives made of a single ``required`` property are returned,
+    since a clause requiring several properties is not satisfied by any one
+    of them.
+    """
+    if len(errors) != 1:
+        return None
+    error = errors[0]
+    if (
+        error.validator != "required"
+        or error.path
+        or not isinstance(error.validator_value, list)
+        or len(error.validator_value) != 1
+    ):
+        return None
+    return error.validator_value[0]
+
+
 def _anyOf(
     validator,
     anyOf,
@@ -363,6 +383,8 @@ def _anyOf(
 
     all_errors = []
     all_deprecations = []
+    missing_required: List[str] = []
+    has_other_errors = False
     skip_best_match = False
     for index, subschema in enumerate(anyOf):
         all_errs = list(
@@ -386,13 +408,33 @@ def _anyOf(
                 skip_best_match = True
                 yield from errs
         all_errors.extend(errs)
+        single_missing = _single_missing_required(errs, instance)
+        if single_missing is None:
+            has_other_errors = True
+        else:
+            missing_required.append(single_missing)
     else:
-        if not skip_best_match:
-            yield best_match(all_errors)
-        yield ValidationError(
-            "%r is not valid under any of the given schemas" % (instance,),
-            context=all_errors,
-        )
+        if (
+            not skip_best_match
+            and not has_other_errors
+            and missing_required
+            and all(
+                isinstance(subschema, dict) and set(subschema) == {"required"}
+                for subschema in anyOf
+            )
+        ):
+            quoted = [repr(prop) for prop in dict.fromkeys(missing_required)]
+            alternatives = quoted[0]
+            if len(quoted) > 1:
+                alternatives = f"{', '.join(quoted[:-1])} or {quoted[-1]}"
+            yield ValidationError(f"{alternatives} is a required property")
+        else:
+            if not skip_best_match:
+                yield best_match(all_errors)
+            yield ValidationError(
+                "%r is not valid under any of the given schemas" % (instance,),
+                context=all_errors,
+            )
     yield from all_deprecations
 
 

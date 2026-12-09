@@ -521,6 +521,78 @@ class TestValidateCloudConfigSchema:
             str(context_mgr.value)
         )
 
+    @pytest.mark.parametrize(
+        "config,expected_error",
+        (
+            pytest.param(
+                {},
+                "'baseurl', 'metalink' or 'mirrorlist' is a required"
+                " property",
+                id="all_alternatives_reported",
+            ),
+            pytest.param(
+                {"metalink": "http://example.com"},
+                None,
+                id="valid_when_an_alternative_is_present",
+            ),
+        ),
+    )
+    @skipUnlessJsonSchema()
+    def test_validateconfig_schema_anyof_required_alternatives(
+        self, config, expected_error
+    ):
+        """List every single-property alternative of a required-only anyOf."""
+        schema = {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "properties": {
+                "repo": {
+                    "type": "object",
+                    "anyOf": [
+                        {"required": ["baseurl"]},
+                        {"required": ["metalink"]},
+                        {"required": ["mirrorlist"]},
+                    ],
+                }
+            },
+        }
+        if expected_error is None:
+            assert validate_cloudconfig_schema(
+                {"repo": config}, schema=schema, strict=True
+            )
+            return
+        with pytest.raises(SchemaValidationError) as context_mgr:
+            validate_cloudconfig_schema(
+                {"repo": config}, schema=schema, strict=True
+            )
+        assert f"Cloud config schema errors: repo: {expected_error}" == str(
+            context_mgr.value
+        )
+
+    @skipUnlessJsonSchema()
+    def test_validateconfig_schema_anyof_multi_property_alternative(self):
+        """Keep best_match errors when an alternative needs several props."""
+        schema = {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "properties": {
+                "repo": {
+                    "type": "object",
+                    "anyOf": [
+                        {"required": ["baseurl"]},
+                        {"required": ["metalink", "enabled"]},
+                    ],
+                }
+            },
+        }
+        with pytest.raises(SchemaValidationError) as context_mgr:
+            validate_cloudconfig_schema(
+                {"repo": {"enabled": False}}, schema=schema, strict=True
+            )
+        assert (
+            "Cloud config schema errors: repo: 'baseurl' is a required"
+            " property, repo: {'enabled': False} is not valid under any of"
+            " the given schemas" == str(context_mgr.value)
+        )
+
     @skipUnlessJsonSchema()
     @pytest.mark.parametrize(
         "schema,should_succeed_validating,expected_err_msg_of_either_schema_or_its_negation",
