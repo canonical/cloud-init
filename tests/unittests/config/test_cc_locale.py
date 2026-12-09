@@ -128,6 +128,14 @@ class TestLocale:
         )
         m_which.assert_called_once_with("update-locale")
 
+    def test_locale_true_uses_default_locale(self, mocker):
+        """A boolean true locale enables the module with the default."""
+        cc = get_cloud("ubuntu")
+        mocker.patch.object(cc, "get_locale", return_value="en_US.UTF-8")
+        m_apply = mocker.patch.object(cc.distro, "apply_locale")
+        cc_locale.handle("cc_locale", {"locale": True}, cc, [])
+        m_apply.assert_called_once_with("en_US.UTF-8", None)
+
 
 class TestLocaleSchema:
     @pytest.mark.parametrize(

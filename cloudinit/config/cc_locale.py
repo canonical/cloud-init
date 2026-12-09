@@ -30,7 +30,11 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     if args:
         locale = args[0]
     else:
-        locale = util.get_cfg_option_str(cfg, "locale", cloud.get_locale())
+        locale = cfg.get("locale", cloud.get_locale())
+        if locale is True:
+            # A boolean true enables locale handling with the default value.
+            locale = cloud.get_locale()
+        locale = str(locale)
 
     if util.is_false(locale):
         LOG.debug(
