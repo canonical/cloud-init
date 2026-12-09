@@ -777,8 +777,12 @@ def validate_cloudconfig_schema(
     errors: SchemaProblems = []
     deprecations: SchemaProblems = []
     info_deprecations: SchemaProblems = []
+    # Error paths may mix integers (list indexes or YAML keys parsed as
+    # non-strings) with strings, which cannot be compared. Sort on the
+    # string representation to keep error output deterministic.
     for schema_error in sorted(
-        validator.iter_errors(config), key=lambda e: e.path
+        validator.iter_errors(config),
+        key=lambda e: [str(part) for part in e.path],
     ):
         path = ".".join([str(p) for p in schema_error.path])
         if (

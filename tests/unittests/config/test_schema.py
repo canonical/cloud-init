@@ -510,6 +510,27 @@ class TestValidateCloudConfigSchema:
         )
 
     @skipUnlessJsonSchema()
+    def test_validateconfig_schema_sorts_mixed_key_types(self):
+        """Error paths with int and str keys at one depth still sort."""
+        schema = {
+            "properties": {
+                "mapping": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                }
+            }
+        }
+        with pytest.raises(SchemaValidationError) as context_mgr:
+            validate_cloudconfig_schema(
+                {"mapping": {1: 1, "bad": 2}}, schema=schema, strict=True
+            )
+        assert (
+            "Cloud config schema errors: mapping.1: 1 is not of type "
+            "'string', mapping.bad: 2 is not of type 'string'"
+            == str(context_mgr.value)
+        )
+
+    @skipUnlessJsonSchema()
     def test_validateconfig_schema_honors_formats(self):
         """With strict True, validate_cloudconfig_schema errors on format."""
         schema = {"properties": {"p1": {"type": "string", "format": "email"}}}
