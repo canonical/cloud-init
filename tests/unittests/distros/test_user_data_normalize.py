@@ -126,6 +126,15 @@ class TestUGNormalize:
         assert {"default": False} == users["joe"]
         assert {"default": False} == users["bob"]
 
+    @pytest.mark.parametrize("user_cfg", ("joe, bob", ["joe, bob"]))
+    def test_users_csv_whitespace(self, user_cfg):
+        distro = self._make_distro("ubuntu")
+        users, _groups = self._norm({"users": user_cfg}, distro)
+        assert "joe" in users
+        assert "bob" in users
+        assert " bob" not in users
+        assert "joe " not in users
+
     def test_users_simple(self):
         distro = self._make_distro("ubuntu")
         ug_cfg = {

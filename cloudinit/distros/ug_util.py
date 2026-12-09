@@ -94,6 +94,8 @@ def _normalize_users(u_cfg, def_user_cfg=None):
     for user_config in u_cfg:
         if isinstance(user_config, (list, str)):
             for u in util.uniq_merge(user_config):
+                if isinstance(u, str):
+                    u = u.strip()
                 if u and u not in users:
                     users[u] = {}
         elif isinstance(user_config, dict):
