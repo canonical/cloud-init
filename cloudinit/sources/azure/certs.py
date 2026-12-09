@@ -165,6 +165,9 @@ def normalize_ssh_public_key(key: str) -> str:
                 "Failed to convert RFC 4716 key to OpenSSH format"
             ) from error
 
+    # IMDS may return an X.509 certificate as base64 DER without PEM headers.
+    # Ignore line wrapping when checking for the usual "MI" prefix. OpenSSL
+    # parses the certificate after we restore the PEM headers.
     der = "".join(key.split())
     if re.fullmatch(r"MI[A-Za-z0-9+/]+={0,2}", der):
         key = "\n".join(
