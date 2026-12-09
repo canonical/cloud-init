@@ -74,7 +74,9 @@ def _format_repo_value(val):
 # TODO(harlowja): move to distro?
 # See man yum.conf
 def _format_repository_config(repo_id, repo_config):
-    to_be = ConfigParser()
+    # yum values may legitimately contain "%" (e.g. percent-encoded
+    # URLs), so disable configparser interpolation.
+    to_be = ConfigParser(interpolation=None)
     to_be.add_section(repo_id)
     # Do basic translation of the items -> values
     for k, v in repo_config.items():

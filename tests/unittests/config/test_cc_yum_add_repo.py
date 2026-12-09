@@ -184,6 +184,30 @@ class TestConfig:
             for k, v in expected[section].items():
                 assert parser.get(section, k) == v
 
+    def test_write_config_percent_values(self):
+        """Percent signs are preserved, not treated as interpolation."""
+        cfg = {
+            "yum_repos": {
+                "percent-repo": {
+                    "name": "Percent repo",
+                    "baseurl": "http://blah.org/pub/epel/100%25/$basearch",
+                    "gpgkey": (
+                        "file:///etc/pki/rpm-gpg/RPM-GPG-KEY-percent%20repo"
+                    ),
+                },
+            },
+        }
+        cc_yum_add_repo.handle("yum_add_repo", cfg, None, [])
+        contents = util.load_text_file("/etc/yum.repos.d/percent-repo.repo")
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(contents)
+        assert parser.get("percent-repo", "baseurl") == (
+            "http://blah.org/pub/epel/100%25/$basearch"
+        )
+        assert parser.get("percent-repo", "gpgkey") == (
+            "file:///etc/pki/rpm-gpg/RPM-GPG-KEY-percent%20repo"
+        )
+
 
 class TestAddYumRepoSchema:
     @pytest.mark.parametrize(
