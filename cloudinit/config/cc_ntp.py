@@ -371,9 +371,17 @@ def generate_server_names(distro):
     names = []
     pool_distro = distro
 
-    if distro == "sles":
-        # For legal reasons x.pool.sles.ntp.org does not exist,
-        # use the opensuse pool
+    if distro in (
+        "opensuse-leap",
+        "opensuse-microos",
+        "opensuse-tumbleweed",
+        "sle_hpc",
+        "sle-micro",
+        "sles",
+    ):
+        # SUSE-family distros share the openSUSE pool: x.pool.sles.ntp.org
+        # does not exist for legal reasons, and variant names such as
+        # x.pool.opensuse-leap.ntp.org are not registered either.
         pool_distro = "opensuse"
     elif distro == "alpine" or distro == "eurolinux":
         # Alpine-specific pool (i.e. x.alpine.pool.ntp.org) does not exist

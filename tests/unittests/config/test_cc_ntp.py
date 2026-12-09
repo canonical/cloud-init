@@ -189,6 +189,24 @@ class TestNtp:
             in caplog.text
         )
 
+    @pytest.mark.parametrize(
+        "distro",
+        (
+            "opensuse-leap",
+            "opensuse-microos",
+            "opensuse-tumbleweed",
+            "sle_hpc",
+            "sle-micro",
+            "sles",
+        ),
+    )
+    def test_default_pools_use_opensuse_zone_for_suse_family(self, distro):
+        """SUSE-family distros use the registered openSUSE pool zone."""
+        expected_pools = [
+            "{0}.opensuse.pool.ntp.org".format(i) for i in range(4)
+        ]
+        assert expected_pools == cc_ntp.generate_server_names(distro)
+
     def test_timesyncd_template(self, tmpdir):
         """Test timesycnd template is correct"""
         pools = ["0.mycompany.pool.ntp.org", "3.mycompany.pool.ntp.org"]
