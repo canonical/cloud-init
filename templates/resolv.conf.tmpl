@@ -14,7 +14,7 @@ nameserver {{server}}
 search {% for search in searchdomains %}{{search}} {% endfor %}
 
 {% endif %}
-{% if domain is defined %}
+{% if domain is defined and searchdomains is not defined %}
 domain {{domain}}
 {% endif %}
 {% if sortlist is defined %}

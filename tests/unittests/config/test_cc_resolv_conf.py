@@ -184,6 +184,31 @@ class TestGenerateResolvConf:
             mock.call(mock.ANY, expected_content, mode=mock.ANY)
         ] == m_write_file.call_args_list
 
+    @mock.patch("cloudinit.templater.util.write_file")
+    def test_searchdomains_take_precedence_over_domain(self, m_write_file):
+        """Only one of search/domain is written; search wins."""
+        tmpl_fn = cloud_init_project_dir("templates/resolv.conf.tmpl")
+        generate_resolv_conf(
+            tmpl_fn,
+            {
+                "domain": "example.com",
+                "searchdomains": ["foo.example.com", "bar.example.com"],
+            },
+            "/etc/resolv.conf",
+        )
+
+        lines = m_write_file.call_args[0][1].splitlines()
+        assert "search foo.example.com bar.example.com " in lines
+        assert "domain example.com" not in lines
+
+        # domain is still rendered when no search list is configured
+        generate_resolv_conf(
+            tmpl_fn, {"domain": "example.com"}, "/etc/resolv.conf"
+        )
+        assert (
+            "domain example.com" in m_write_file.call_args[0][1].splitlines()
+        )
+
 
 class TestResolvConfSchema:
     @pytest.mark.parametrize(
