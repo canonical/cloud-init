@@ -75,7 +75,12 @@ def _format_repo_value(val):
 # See man yum.conf
 def _format_repository_config(repo_id, repo_config):
     to_be = ConfigParser()
-    to_be.add_section(repo_id)
+    # ConfigParser reserves the DEFAULT section name for option defaults,
+    # but yum repo ids are opaque: "DEFAULT" is a valid id. Setting its
+    # options on the implicit defaults section still writes a [DEFAULT]
+    # section to the repo file.
+    if repo_id != to_be.default_section:
+        to_be.add_section(repo_id)
     # Do basic translation of the items -> values
     for k, v in repo_config.items():
         # For now assume that people using this know

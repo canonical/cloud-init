@@ -184,6 +184,29 @@ class TestConfig:
             for k, v in expected[section].items():
                 assert parser.get(section, k) == v
 
+    def test_write_config_default_repo_id(self):
+        """A repo id of DEFAULT is written instead of raising ValueError.
+
+        ConfigParser reserves the DEFAULT section name, but yum repo ids
+        are opaque and the config schema allows any alphanumeric id.
+        """
+        cfg = {
+            "yum_repos": {
+                "DEFAULT": {
+                    "baseurl": (
+                        "http://blah.org/pub/epel/testing/5/$basearch"
+                    ),
+                },
+            },
+        }
+        cc_yum_add_repo.handle("yum_add_repo", cfg, None, [])
+        contents = util.load_text_file("/etc/yum.repos.d/DEFAULT.repo")
+        assert "[DEFAULT]" in contents
+        assert (
+            "baseurl = http://blah.org/pub/epel/testing/5/$basearch"
+            in contents
+        )
+
 
 class TestAddYumRepoSchema:
     @pytest.mark.parametrize(
