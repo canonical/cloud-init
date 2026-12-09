@@ -128,6 +128,14 @@ class TestLocale:
         )
         m_which.assert_called_once_with("update-locale")
 
+    @pytest.mark.parametrize("locale", ("", False), ids=("empty", "false"))
+    def test_locale_empty_or_false_is_not_applied(self, locale):
+        """An empty or false locale must not be passed to apply_locale."""
+        cc = get_cloud("ubuntu")
+        with mock.patch.object(cc.distro, "apply_locale") as m_apply:
+            cc_locale.handle("cc_locale", {"locale": locale}, cc, [])
+        m_apply.assert_not_called()
+
 
 class TestLocaleSchema:
     @pytest.mark.parametrize(

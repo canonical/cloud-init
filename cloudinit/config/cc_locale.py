@@ -32,9 +32,12 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     else:
         locale = util.get_cfg_option_str(cfg, "locale", cloud.get_locale())
 
-    if util.is_false(locale):
+    if not locale or util.is_false(locale):
         LOG.debug(
-            "Skipping module named %s, disabled by config: %s", name, locale
+            "Skipping module named %s, no locale configuration found "
+            "or disabled by config: %s",
+            name,
+            locale,
         )
         return
 
