@@ -16,7 +16,7 @@ Acceptable use of AI
 
 AI-assisted contributions must meet these requirements:
 
-- Disclose which AI tools you used and how you used them.
+- Disclose which AI tools you used and how you used them
 - Explain the motivation for each change
 - Limit to 3 open PRs
 - Provide adequate test coverage
