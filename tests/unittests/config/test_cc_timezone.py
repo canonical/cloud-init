@@ -7,6 +7,7 @@
 import logging
 from io import BytesIO
 
+import pytest
 from configobj import ConfigObj
 
 from cloudinit import util
@@ -37,3 +38,30 @@ class TestTimezone:
 
         localtime_contents = util.load_text_file("/etc/localtime")
         assert dummy_contents == localtime_contents.strip()
+
+    @pytest.mark.parametrize("timezone", [None, False, "", "false"])
+    def test_disabled_timezone_is_not_applied(
+        self, fake_filesystem, mocker, timezone
+    ):
+        """False-like values must not be used as a timezone name.
+
+        YAML renders an empty ``timezone:`` as None and ``timezone: false``
+        as a boolean. Neither is a timezone name, so the module must skip
+        them instead of passing "None"/"False" to the distro.
+        """
+        cc = get_cloud("ubuntu")
+        m_set_timezone = mocker.patch.object(cc.distro, "set_timezone")
+
+        cc_timezone.handle("cc_timezone", {"timezone": timezone}, cc, [])
+
+        m_set_timezone.assert_not_called()
+
+    def test_timezone_is_applied(self, fake_filesystem, mocker):
+        cc = get_cloud("ubuntu")
+        m_set_timezone = mocker.patch.object(cc.distro, "set_timezone")
+
+        cc_timezone.handle(
+            "cc_timezone", {"timezone": "America/New_York"}, cc, []
+        )
+
+        m_set_timezone.assert_called_once_with("America/New_York")

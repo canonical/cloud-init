@@ -30,9 +30,9 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     if args:
         timezone = args[0]
     else:
-        timezone = util.get_cfg_option_str(cfg, "timezone", False)
+        timezone = cfg.get("timezone", False)
 
-    if not timezone:
+    if not timezone or util.is_false(timezone):
         LOG.debug("Skipping module named %s, no 'timezone' specified", name)
         return
 
