@@ -2593,7 +2593,7 @@ def parse_mount_info(path, mountinfo_lines, log=LOG, get_mnt_opts=False):
             )
             return None
 
-        mount_point = parts[4]
+        mount_point = unescape_fstab_field(parts[4])
         mount_point_elements = [e for e in mount_point.split("/") if e]
 
         # Ignore mounts deeper than the path in question.
@@ -2651,6 +2651,7 @@ def parse_mtab(path):
     """On older kernels there's no /proc/$$/mountinfo, so use mtab."""
     for line in load_text_file("/etc/mtab").splitlines():
         devpth, mount_point, fs_type = line.split()[:3]
+        mount_point = unescape_fstab_field(mount_point)
         if mount_point == path:
             return devpth, fs_type, mount_point
     return None
@@ -2722,7 +2723,7 @@ def parse_mount(path, get_mnt_opts=False):
         if not m:
             continue
         devpth = m.group("devpth")
-        mount_point = m.group("mountpoint")
+        mount_point = unescape_fstab_field(m.group("mountpoint"))
         mount_point_elements = [e for e in mount_point.split("/") if e]
 
         # Ignore mounts deeper than the path in question.

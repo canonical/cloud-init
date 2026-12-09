@@ -2239,6 +2239,29 @@ class TestMountinfoParsing:
         ret = util.parse_mount("/var/tmp/cloud-init")
         assert ("vmzroot/var/tmp", "zfs", "/var/tmp") == ret
 
+    def test_escaped_mount_point_in_mountinfo(self):
+        """Octal-escaped mount points are decoded before matching."""
+        lines = ["36 35 98:0 / /mnt/a\\040b rw,relatime - ext4 /dev/sda1 rw"]
+        expected = ("/dev/sda1", "ext4", "/mnt/a b")
+        assert expected == util.parse_mount_info("/mnt/a b", lines)
+        # A path below the mount point resolves to the same mount.
+        assert expected == util.parse_mount_info("/mnt/a b/subdir", lines)
+
+    @mock.patch(M_PATH + "load_text_file")
+    def test_escaped_mount_point_in_mtab(self, m_load_text_file):
+        m_load_text_file.return_value = "/dev/sda1 /mnt/a\\040b ext4 rw 0 0\n"
+        assert ("/dev/sda1", "ext4", "/mnt/a b") == util.parse_mtab("/mnt/a b")
+
+    @mock.patch("cloudinit.subp.subp")
+    def test_escaped_mount_point_in_mount_output(self, m_subp):
+        m_subp.return_value = (
+            "/dev/sda1 on /mnt/a\\040b type ext4 (rw,relatime)\n",
+            "",
+        )
+        assert ("/dev/sda1", "ext4", "/mnt/a b") == util.parse_mount(
+            "/mnt/a b"
+        )
+
 
 class TestIsX86:
     def test_is_x86_matches_x86_types(self):
