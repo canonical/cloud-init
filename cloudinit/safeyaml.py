@@ -201,25 +201,13 @@ class _CustomSafeLoaderWithMarks(yaml.SafeLoader):
                     self.schemamarks_by_line[line_num] = new_marks
                 else:  # Incorrect multi-line mapping or sequence object.
                     for inner_line in range(
-                        line_num, sequence_item.end_mark.line
+                        line_num, sequence_item.end_mark.line + 1
                     ):
                         if inner_line in self.schemamarks_by_line:
                             schema_marks = self.schemamarks_by_line[inner_line]
                             new_marks = _add_mark_and_reparent_marks(
                                 new_mark, schema_marks
                             )
-                            if (
-                                inner_line == line_num
-                                and schema_marks[0].path != node_key_path
-                            ):
-                                new_marks.insert(
-                                    0,
-                                    SchemaPathMarks(
-                                        node_key_path,
-                                        schema_marks[0].start_mark,
-                                        schema_marks[-1].end_mark,
-                                    ),
-                                )
                             self.schemamarks_by_line[inner_line] = new_marks
         return sequence
 

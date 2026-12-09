@@ -96,6 +96,26 @@ class TestLoadWithMarks:
                 },
                 id="list_of_dict_items_with_nested_lists_of_lists",
             ),
+            pytest.param(
+                b"{a: [{b: 1,\n c: 2}]}",
+                {"a": [{"b": 1, "c": 2}]},
+                {"a": 1, "a.0": 1, "a.0.b": 1, "a.0.c": 2},
+                id="multiline_flow_mapping_items",
+            ),
+            pytest.param(
+                b"{a: 1, b: 2, c: [[[3,\n4]]]}",
+                {"a": 1, "b": 2, "c": [[[3, 4]]]},
+                {
+                    "a": 1,
+                    "b": 1,
+                    "c": 1,
+                    "c.0": 1,
+                    "c.0.0": 1,
+                    "c.0.0.0": 1,
+                    "c.0.0.1": 2,
+                },
+                id="multiline_flow_item_between_siblings",
+            ),
         ),
     )
     def test_schema_marks_preserved(
