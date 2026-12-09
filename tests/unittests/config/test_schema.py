@@ -31,6 +31,7 @@ from cloudinit.config.schema import (
     handle_schema_args,
     main,
     netplan_validate_network_schema,
+    network_schema_version,
     validate_cloudconfig_file,
     validate_cloudconfig_metaschema,
     validate_cloudconfig_schema,
@@ -428,6 +429,28 @@ class TestNetplanValidateNetworkSchema:
             assert re.match(error_log, caplog.records[0].msg, re.DOTALL)
 
 
+class TestNetworkSchemaVersion:
+    """Tests for network_schema_version."""
+
+    @pytest.mark.parametrize(
+        "network_config, expected_version",
+        (
+            pytest.param({"network": {"version": 2}}, 2, id="network_v2"),
+            pytest.param({"network": {"version": 1}}, 1, id="network_v1"),
+            pytest.param({"version": 1}, 1, id="top_level_v1"),
+            pytest.param({"network": []}, None, id="network_list"),
+            pytest.param({"network": "invalid"}, None, id="network_str"),
+            pytest.param({"network": None}, None, id="network_none"),
+            pytest.param(
+                {"network": None, "version": 2}, None, id="network_none_v2"
+            ),
+        ),
+    )
+    def test_network_schema_version(self, network_config, expected_version):
+        """Non-dict network values have no detectable version."""
+        assert expected_version == network_schema_version(network_config)
+
+
 class TestValidateCloudConfigSchema:
     """Tests for validate_cloudconfig_schema."""
 
@@ -484,6 +507,20 @@ class TestValidateCloudConfigSchema:
             "cloud-config failed schema validation! You may run "
             "'sudo cloud-init schema --system' to check the details."
             == log_msg
+        )
+
+    @skipUnlessJsonSchema()
+    def test_validateconfig_schema_network_config_nondict_network(self):
+        """A non-dict network value is reported, not an AttributeError."""
+        with pytest.raises(SchemaValidationError) as context_mgr:
+            validate_cloudconfig_schema(
+                {"network": [{"type": "physical"}]},
+                schema_type=SchemaType.NETWORK_CONFIG,
+                strict=True,
+            )
+        assert (
+            "network: [{'type': 'physical'}] is not of type 'object'"
+            in str(context_mgr.value)
         )
 
     @skipUnlessJsonSchema()
@@ -964,6 +1001,32 @@ class TestValidateCloudConfigFile:
         )
         with pytest.raises(SchemaValidationError, match=error_msg):
             validate_cloudconfig_file(config_file.strpath, schema, annotate)
+
+    @skipUnlessJsonSchema()
+    @pytest.mark.parametrize("annotate", (True, False))
+    @mock.patch(M_PATH + "get_schema")
+    def test_validateconfig_file_network_config_nondict_network(
+        self, get_schema, annotate, tmpdir
+    ):
+        """A non-dict network value is reported, not an AttributeError."""
+        get_schema.return_value = {
+            "type": "object",
+            "properties": {"network": {"type": "object"}},
+        }
+        config_file = tmpdir.join("network.yaml")
+        config_file.write("network:\n  - type: physical\n    name: eth0\n")
+        error_msg = (
+            "Cloud config schema errors: network: "
+            "\\[{'type': 'physical', 'name': 'eth0'}\\] is not of type "
+            "'object'"
+        )
+        with pytest.raises(SchemaValidationError, match=error_msg):
+            validate_cloudconfig_file(
+                config_file.strpath,
+                get_schema.return_value,
+                SchemaType.NETWORK_CONFIG,
+                annotate,
+            )
 
     @skipUnlessJsonSchema()
     @pytest.mark.parametrize("annotate", (True, False))

@@ -563,7 +563,10 @@ def validate_cloudconfig_metaschema(validator, schema: dict, throw=True):
 def network_schema_version(network_config: dict) -> Optional[int]:
     """Return the version of the network schema when present."""
     if "network" in network_config:
-        return network_config["network"].get("version")
+        network = network_config["network"]
+        if not isinstance(network, dict):
+            return None
+        return network.get("version")
     return network_config.get("version")
 
 
