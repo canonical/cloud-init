@@ -70,6 +70,49 @@ class TestRuncmd:
         file_stat = os.stat(runcmd_file)
         assert 0o700 == stat.S_IMODE(file_stat.st_mode)
 
+    def test_handler_failed_write_keeps_previous_runcmd(self, cloud, tmp_path):
+        """A failed write must not leave a partial runcmd script behind."""
+        runcmd_file = os.path.join(
+            tmp_path,
+            "var/lib/cloud/instances/iid-datasource-none/scripts/runcmd",
+        )
+        util.write_file(runcmd_file, "#!/bin/sh\necho old\n", 0o700)
+
+        def failing_write(filename, content, *args, **kwargs):
+            with open(filename, "w") as fh:
+                fh.write(content[: len("#!/bin/sh\n")])
+            raise OSError("disk full")
+
+        with patch(
+            "cloudinit.config.cc_runcmd.util.write_file",
+            side_effect=failing_write,
+        ):
+            with pytest.raises(OSError):
+                handle("cc_runcmd", {"runcmd": ["echo new"]}, cloud, [])
+
+        assert "#!/bin/sh\necho old\n" == util.load_text_file(runcmd_file)
+        assert not os.path.exists(runcmd_file + ".tmp")
+
+    def test_handler_syncs_runcmd_before_rename(self, cloud):
+        """Sync the runcmd script to disk before making it visible."""
+        calls = []
+        real_rename = os.rename
+
+        def record_rename(src, dst):
+            calls.append("rename")
+            return real_rename(src, dst)
+
+        with patch(
+            "cloudinit.config.cc_runcmd.os.fsync",
+            side_effect=lambda fd: calls.append("fsync"),
+        ), patch(
+            "cloudinit.config.cc_runcmd.os.rename",
+            side_effect=record_rename,
+        ):
+            handle("cc_runcmd", {"runcmd": ["echo hi"]}, cloud, [])
+
+        assert ["fsync", "rename"] == calls
+
 
 @skipUnlessJsonSchema()
 class TestRunCmdSchema:

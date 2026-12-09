@@ -34,6 +34,30 @@ meta: MetaSchema = {
 LOG = logging.getLogger(__name__)
 
 
+def _write_runcmd_script(out_fn: str, content: str) -> None:
+    """Write the runcmd script atomically and durably.
+
+    The once-per-instance semaphore for this module is persisted before
+    the script is complete. If the machine is rebooted at that point,
+    scripts_user still executes whatever is left at out_fn, and a
+    truncated script fails with "Exec format error". Write to a
+    non-executable temporary file, sync it and rename it into place so
+    out_fn is either absent or a complete script.
+    """
+    tmp_fn = out_fn + ".tmp"
+    try:
+        util.write_file(tmp_fn, content, 0o600)
+        with open(tmp_fn, "rb+") as fh:
+            try:
+                os.fsync(fh.fileno())
+            except OSError as e:
+                LOG.warning("Failed to sync %s to disk: %s", out_fn, e)
+        os.rename(tmp_fn, out_fn)
+    finally:
+        util.del_file(tmp_fn)
+    util.chmod(out_fn, 0o700)
+
+
 def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     if "runcmd" not in cfg:
         LOG.debug(
@@ -45,6 +69,6 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     cmd = cfg["runcmd"]
     try:
         content = util.shellify(cmd)
-        util.write_file(out_fn, content, 0o700)
+        _write_runcmd_script(out_fn, content)
     except Exception as e:
         raise type(e)("Failed to shellify {} into file {}".format(cmd, out_fn))
