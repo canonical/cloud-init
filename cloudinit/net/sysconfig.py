@@ -776,22 +776,27 @@ class Renderer(renderer.Renderer):
             # consistent numbers we need to sort.
             bond_slaves = sorted(
                 [
-                    slave_iface["name"]
+                    slave_iface
                     for slave_iface in network_state.iter_interfaces(
                         slave_filter
                     )
                     if slave_iface["bond-master"] == iface_name
-                ]
+                ],
+                key=lambda slave_iface: slave_iface["name"],
             )
 
-            for index, bond_slave in enumerate(bond_slaves):
+            for index, slave_iface in enumerate(bond_slaves):
+                bond_slave = slave_iface["name"]
                 if flavor == "suse":
                     slavestr = "BONDING_SLAVE_%s" % index
                 else:
                     slavestr = "BONDING_SLAVE%s" % index
                 iface_cfg[slavestr] = bond_slave
 
-                slave_cfg = iface_contents[bond_slave]
+                # iface_contents is keyed by config_id, which can differ from
+                # the device name when the interface is renamed.
+                slave_key = slave_iface.get("config_id") or bond_slave
+                slave_cfg = iface_contents[slave_key]
                 if flavor == "suse":
                     slave_cfg["BOOTPROTO"] = "none"
                     slave_cfg["STARTMODE"] = "hotplug"

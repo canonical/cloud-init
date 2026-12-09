@@ -2507,6 +2507,53 @@ USERCTL=no
             expected, self._render_and_read(network_config=v2data)
         )
 
+    def test_from_v2_bond_slave_with_renamed_interface(self):
+        """Bond slaves are looked up by config_id, not by device name.
+
+        The bond references its member by netplan id (eth0), while set-name
+        renames the device to eth9. The sysconfig renderer keys interfaces by
+        config_id, so it must not look the slave up by its renamed device name.
+        """
+        v2data = {
+            "version": 2,
+            "ethernets": {
+                "eth0": {
+                    "match": {"name": "eth*"},
+                    "set-name": "eth9",
+                }
+            },
+            "bonds": {
+                "bond0": {
+                    "interfaces": ["eth0"],
+                    "parameters": {"mode": "active-backup"},
+                }
+            },
+        }
+        expected = {
+            "ifcfg-bond0": textwrap.dedent("""\
+                BONDING_MASTER=yes
+                BONDING_OPTS=mode=active-backup
+                BONDING_SLAVE0=eth9
+                BOOTPROTO=none
+                DEVICE=bond0
+                ONBOOT=yes
+                TYPE=Bond
+                USERCTL=no
+                """),
+            "ifcfg-eth9": textwrap.dedent("""\
+                BOOTPROTO=none
+                DEVICE=eth9
+                MASTER=bond0
+                ONBOOT=yes
+                SLAVE=yes
+                TYPE=Ethernet
+                USERCTL=no
+                """),
+        }
+        self._compare_files_to_expected(
+            expected, self._render_and_read(network_config=v2data)
+        )
+
     def test_from_v2_route_metric(self):
         """verify route-metric gets rendered on nic when source is netplan."""
         overrides = {"route-metric": 100}
