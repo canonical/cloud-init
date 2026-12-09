@@ -458,6 +458,19 @@ class TestGetSize:
         assert expected == cc_growpart.get_size(tmp_file, None)
 
 
+class TestDevent2Dev:
+    def test_unresolvable_mountpoint_reports_device(self, mocker):
+        """The error names the device that could not be resolved."""
+        mocker.patch(
+            "cloudinit.config.cc_growpart.util.get_mount_info",
+            return_value=None,
+        )
+        with pytest.raises(
+            ValueError, match="Could not determine device of .*/not/mounted."
+        ):
+            cc_growpart.devent2dev("/not/mounted")
+
+
 class TestEncrypted:
     """Attempt end-to-end scenarios using encrypted devices.
 

@@ -252,7 +252,7 @@ def devent2dev(devent: str) -> Tuple[str, Optional[str]]:
 
     result = util.get_mount_info(devent)
     if not result:
-        raise ValueError("Could not determine device of '%s' % dev_ent")
+        raise ValueError("Could not determine device of '%s'" % devent)
     dev = result[0]
     fs = result[1]
 
