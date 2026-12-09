@@ -367,19 +367,43 @@ class HyperVKvpReportingHandler(ReportingHandler):
             room_for_desc = (
                 self.HV_KVP_AZURE_MAX_VALUE_SIZE - len(data_without_desc) - 8
             )
+            desc_slice = self._json_escaped_prefix(des_in_json, room_for_desc)
+            if not desc_slice:
+                # No room for a full escape sequence: keep making progress
+                # with a best-effort slice instead of looping forever.
+                desc_slice = des_in_json[: max(room_for_desc, 1)]
             value = data_without_desc.replace(
                 message_place_holder,
-                '"{key}":"{desc}"'.format(
-                    key=self.MSG_KEY, desc=des_in_json[:room_for_desc]
-                ),
+                '"{key}":"{desc}"'.format(key=self.MSG_KEY, desc=desc_slice),
             )
             subkey = "{}|{}".format(key, i)
             result_array.append(self._encode_kvp_item(subkey, value))
             i += 1
-            des_in_json = des_in_json[room_for_desc:]
+            des_in_json = des_in_json[len(desc_slice) :]
             if not des_in_json:
                 break
         return result_array
+
+    @staticmethod
+    def _json_escaped_prefix(encoded: str, limit: int) -> str:
+        """Return a prefix of encoded that does not split a JSON escape.
+
+        The prefix is at most ``limit`` characters long. The escaped
+        description is embedded in another JSON document, so a prefix that
+        ends inside an escape sequence (e.g. a lone backslash) would make
+        the KVP value invalid JSON.
+        """
+        end = min(limit, len(encoded))
+        index = 0
+        while index < end:
+            if encoded[index] == "\\":
+                escape_len = 6 if encoded[index + 1 : index + 2] == "u" else 2
+            else:
+                escape_len = 1
+            if index + escape_len > end:
+                break
+            index += escape_len
+        return encoded[:index]
 
     def write_key(self, key: str, value: str) -> None:
         """Write KVP key-value.

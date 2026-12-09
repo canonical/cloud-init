@@ -115,6 +115,27 @@ class TestKvpReporter:
             full_description += msg_slice["msg"]
         assert description == full_description
 
+    def test_event_very_long_with_json_escapes(self, reporter):
+        # Quotes, backslashes and non-ASCII characters are JSON-escaped in
+        # the KVP value, so slices must not end inside an escape sequence.
+        description = 'a"b\\c\u00e9' * 300
+        long_event = events.FinishReportingEvent(
+            "event_name",
+            description,
+            duration=3.0,
+            result=events.status.FAIL,
+        )
+        reporter.publish_event(long_event)
+        reporter.q.join()
+        kvps = list(reporter._iterate_kvps(0))
+        assert len(kvps) > 1
+
+        full_description = ""
+        for kvp in kvps:
+            msg_slice = json.loads(kvp["value"])
+            full_description += msg_slice["msg"]
+        assert description == full_description
+
     def test_not_truncate_kvp_file_modified_after_boot(
         self, kvp_file_path, reporter
     ):
