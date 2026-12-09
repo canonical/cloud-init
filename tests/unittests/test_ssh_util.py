@@ -521,6 +521,23 @@ class TestParseSSHConfig:
                 id="only-match-section",
             ),
             pytest.param(
+                [
+                    "AuthorizedKeysFile /global/authorized_keys",
+                    "Match=User custom",
+                    "    AuthorizedKeysFile /custom/authorized_keys",
+                ],
+                {"authorizedkeysfile": "/global/authorized_keys"},
+                id="match-equals-syntax-is-not-global",
+            ),
+            pytest.param(
+                [
+                    "Match=User custom",
+                    "    AuthorizedKeysFile /custom/authorized_keys",
+                ],
+                {},
+                id="match-equals-only-match-section",
+            ),
+            pytest.param(
                 ["Match all", "    AuthorizedKeysFile /all/authorized_keys"],
                 {"authorizedkeysfile": "/all/authorized_keys"},
                 id="match-all-applies",
