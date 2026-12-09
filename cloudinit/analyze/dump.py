@@ -127,7 +127,7 @@ def parse_ci_logline(line: str) -> Optional[Dict[str, Any]]:
     if not found:
         return None
 
-    timehost, eventstr = line.split(sep)
+    timehost, eventstr = line.split(sep, maxsplit=1)
 
     # journalctl -o short-precise
     if timehost.endswith(":"):

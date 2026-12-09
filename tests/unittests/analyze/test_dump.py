@@ -225,6 +225,20 @@ class TestParseCILogLine:
         }
         assert expected == parse_ci_logline(line)
 
+    def test_parse_logline_splits_timestamp_prefix_once(self):
+        """A separator in the message must not break the prefix split."""
+        line = (
+            "2017-05-22 18:02:01,088 - util.py[DEBUG]: start:"
+            " init-local/check-cache: attempting to read from cache [check]"
+            " - retrying"
+        )
+        event = parse_ci_logline(line)
+        assert event is not None
+        assert (
+            "attempting to read from cache [check] - retrying"
+            == event["description"]
+        )
+
     @mock.patch("cloudinit.analyze.dump.parse_timestamp_from_date")
     def test_parse_logline_returns_event_for_finish_events(
         self, m_parse_from_date
