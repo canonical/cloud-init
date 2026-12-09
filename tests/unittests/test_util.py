@@ -1787,6 +1787,12 @@ class TestWriteFile:
         assert os.path.isdir(dirname)
         assert os.path.isfile(path)
 
+    def test_relative_path_without_dir(self, tmp_path, monkeypatch):
+        """A bare filename is written relative to the working directory."""
+        monkeypatch.chdir(tmp_path)
+        util.write_file("NewFile.txt", "Hey there")
+        assert "Hey there" == (tmp_path / "NewFile.txt").read_text()
+
     def test_dir_ownership(self, tmp_path):
         """Verify that directories is created with appropriate ownership."""
         dirname = os.path.join(str(tmp_path), "subdir", "subdir2")

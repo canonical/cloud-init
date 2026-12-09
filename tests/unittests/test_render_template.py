@@ -45,6 +45,14 @@ class TestRenderCloudCfg:
             system_cfg = util.load_yaml(stream.read())
         assert system_cfg["system_info"]["distro"] == "ubuntu"
 
+    def test_relative_output_path(self, tmpdir, monkeypatch):
+        """A relative output filename is written to the working dir."""
+        monkeypatch.chdir(tmpdir)
+
+        subp.subp(self.cmd + ["--variant", "ubuntu", self.tmpl_path, "outcfg"])
+
+        assert tmpdir.join("outcfg").check()
+
     def test_variant_sets_prefix_in_cloud_cfg_subp(self, tmpdir):
         outfile = tmpdir.join("outcfg").strpath
 

@@ -1886,6 +1886,10 @@ def get_non_exist_parent_dir(path):
 
 
 def ensure_dir(path, mode=None, user=None, group=None):
+    if not path:
+        # Nothing to ensure: callers often pass os.path.dirname(filename),
+        # which is empty for a filename without a directory component.
+        return
     if not os.path.isdir(path):
         # Get non existed parent dir first before they are created.
         non_existed_parent_dir = get_non_exist_parent_dir(path)

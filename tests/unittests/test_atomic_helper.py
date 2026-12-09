@@ -68,3 +68,10 @@ class TestAtomicHelper:
         contents = b"Hey there\n"
         atomic_helper.write_file(path, contents)
         self.check_file(path, contents)
+
+    def test_write_file_relative_path(self, tmp_path, monkeypatch):
+        """A bare filename is written relative to the working directory."""
+        monkeypatch.chdir(tmp_path)
+        contents = b"Hey there\n"
+        atomic_helper.write_file("relative.txt", contents)
+        self.check_file("relative.txt", contents)
