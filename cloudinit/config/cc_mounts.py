@@ -575,11 +575,9 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     if swapfile:
         updated_cfg.append([swapfile, "none", "swap", "sw", "0", "0"])
 
-    if not updated_cfg:
-        # This will only be true if there is no mount configuration at all
-        # Even if fstab has no functional changes, we'll get past this point
-        # as we remove any 'comment=cloudconfig' lines and then add them back
-        # in.
+    if not updated_cfg and not fstab_removed:
+        # This will only be true if there is no mount configuration and no
+        # previously managed entries to clean up.
         LOG.debug("No modifications to fstab needed")
         return
 
@@ -612,7 +610,7 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     ]
 
     fstab_lines.extend(cfg_lines)
-    contents = "%s\n" % "\n".join(fstab_lines)
+    contents = "%s\n" % "\n".join(fstab_lines) if fstab_lines else ""
     util.write_file(FSTAB_PATH, contents)
 
     if sops:
@@ -620,5 +618,6 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     else:
         LOG.debug("No changes to /etc/fstab made.")
 
-    activate_swap_if_needed(updated_cfg)
-    mount_if_needed(uses_systemd, bool(sops), dirs)
+    if updated_cfg:
+        activate_swap_if_needed(updated_cfg)
+        mount_if_needed(uses_systemd, bool(sops), dirs)

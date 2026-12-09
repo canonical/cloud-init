@@ -458,6 +458,28 @@ class TestFstabHandling:
             fstab_new_content = fd.read()
             assert fstab_expected_content == fstab_new_content
 
+    def test_fstab_managed_entry_removed_with_no_mounts(self):
+        """Remove stale cloudconfig entries even with no mount config.
+
+        Reproduces GH-2432: when a previously configured device no longer
+        exists, updated_cfg is empty and handle() returned before
+        rewriting fstab, leaving cloud-init's own entry behind forever.
+        """
+        fstab_original_content = (
+            "LABEL=keepme\tnone\text4\tdefaults\t0\t0\n"
+            "/dev/xvdb\t/mnt\tauto\tdefaults,comment=cloudconfig\t0\t2\n"
+        )
+        fstab_expected_content = "LABEL=keepme\tnone\text4\tdefaults\t0\t0\n"
+        with open(cc_mounts.FSTAB_PATH, "w") as fd:
+            fd.write(fstab_original_content)
+
+        self.mock_cloud.device_name_to_device = lambda path: None
+        cfg = {"mounts": [["ephemeral0", None]]}
+        cc_mounts.handle("", cfg, self.mock_cloud, [])
+
+        with open(cc_mounts.FSTAB_PATH, "r") as fd:
+            assert fstab_expected_content == fd.read()
+
     def test_no_change_fstab_sets_needs_mount_all(self):
         """verify unchanged fstab entries are mounted if not call mount -a"""
         fstab_original_content = textwrap.dedent(f"""
