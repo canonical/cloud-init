@@ -1057,8 +1057,9 @@ def _filter_ignored_driver_duplicates(
         # have fully initialized the leader/subordinate relationships for
         # those devices or switches.
         LOG.debug(
-            "Ignoring duplicate macs from %s due to ignored drivers; "
+            "Ignoring duplicate mac '%s' from %s due to ignored drivers; "
             "keeping %s.",
+            mac,
             ", ".join("'%s' (%s)" % (c[0], c[2]) for c in removed),
             ", ".join("'%s'" % c[0] for c in chosen),
         )

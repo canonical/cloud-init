@@ -5885,8 +5885,8 @@ class TestDuplicateMac:
         with does_not_raise():
             net.get_interfaces_by_mac()
         pattern = (
-            "Ignoring duplicate macs from 'swp1' \\(%s\\) due to ignored "
-            "drivers; keeping 'swp0'." % driver
+            "Ignoring duplicate mac '9a:57:7d:78:47:c0' from 'swp1' \\(%s\\)"
+            " due to ignored drivers; keeping 'swp0'." % driver
         )
         assert re.search(pattern, caplog.text)
 
