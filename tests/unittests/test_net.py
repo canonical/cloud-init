@@ -3744,6 +3744,47 @@ class TestNetplanNetRendering:
                 """,
                 id="onlink_gateways",
             ),
+            # Asserts a netconf v1 bond ARP target renders as netplan v2
+            pytest.param(
+                """
+                version: 1
+                config:
+                  - type: physical
+                    name: eth0
+                    mac_address: '00:11:22:33:44:55'
+                  - type: physical
+                    name: eth1
+                    mac_address: '00:11:22:33:44:66'
+                  - type: bond
+                    name: bond0
+                    bond_interfaces: [eth0, eth1]
+                    params:
+                      bond-mode: active-backup
+                      bond-arp_ip_target: 10.0.0.1
+                """,
+                """
+                network:
+                  version: 2
+                  ethernets:
+                    eth0:
+                      match:
+                        macaddress: 00:11:22:33:44:55
+                      set-name: eth0
+                    eth1:
+                      match:
+                        macaddress: 00:11:22:33:44:66
+                      set-name: eth1
+                  bonds:
+                    bond0:
+                      interfaces:
+                      - eth0
+                      - eth1
+                      parameters:
+                        arp-ip-targets: 10.0.0.1
+                        mode: active-backup
+                """,
+                id="bond_arp_ip_targets",
+            ),
         ],
     )
     @mock.patch(

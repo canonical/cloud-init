@@ -124,6 +124,28 @@ class TestNetworkStateParseConfigV2:
         nsi.parse_config(skip_broken=False)
         assert ncfg == nsi.as_dict()["config"]
 
+    def test_version_2_bond_arp_ip_targets(self, m_get_interfaces_by_mac):
+        """Netplan v2 bond ``arp-ip-targets`` is accepted and translated.
+
+        ``arp-ip-targets`` is valid netplan v2 syntax and is part of
+        cloud-init's network v2 schema. Parsing it must not raise
+        KeyError when bond parameters are converted to network state.
+        """
+        ncfg = {
+            "version": 2,
+            "bonds": {
+                "bond0": {
+                    "interfaces": ["eth0", "eth1"],
+                    "parameters": {"arp-ip-targets": ["10.0.0.1"]},
+                },
+            },
+        }
+        ns = network_state.parse_net_config_data(ncfg)
+        bond0 = next(
+            iface for iface in ns.iter_interfaces() if iface["name"] == "bond0"
+        )
+        assert ["10.0.0.1"] == bond0["bond-arp-ip-target"]
+
     @pytest.mark.parametrize(
         "cfg",
         [

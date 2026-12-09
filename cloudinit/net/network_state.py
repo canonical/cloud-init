@@ -57,7 +57,7 @@ NET_CONFIG_TO_V2: Dict[str, Dict[str, Any]] = {
         "bond-all-slaves-active": "all-slaves-active",
         "bond-arp-all-targets": "arp-all-targets",
         "bond-arp-interval": "arp-interval",
-        "bond-arp-ip-target": "arp-ip-target",
+        "bond-arp-ip-target": "arp-ip-targets",
         "bond-arp-validate": "arp-validate",
         "bond-downdelay": "down-delay",
         "bond-fail-over-mac": "fail-over-mac-policy",
