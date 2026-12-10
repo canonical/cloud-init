@@ -20,6 +20,7 @@ import logging
 import os
 import sys
 from errno import EACCES
+from typing import Any
 
 from cloudinit import atomic_helper, util
 from cloudinit.cmd.devel import read_cfg_paths
@@ -236,9 +237,11 @@ def _find_instance_data_leaf_by_varname_path(
     """
     walked_key_path = ""
     response = jinja_vars_without_aliases
+    # Node being walked; may become a non-dict value such as a redacted str
+    current_node: Any = jinja_vars_with_aliases
     for key_path_part in varname.split("."):
-        if not isinstance(jinja_vars_with_aliases, dict):
-            if jinja_vars_with_aliases == REDACT_SENSITIVE_VALUE:
+        if not isinstance(current_node, dict):
+            if current_node == REDACT_SENSITIVE_VALUE:
                 msg = (
                     "instance-data '{key_path}' is redacted for non-root"
                     " user. Try sudo".format(key_path=walked_key_path)
@@ -254,7 +257,7 @@ def _find_instance_data_leaf_by_varname_path(
         try:
             # Walk key path using complete aliases dict, yet response
             # should only contain jinja_without_aliases
-            jinja_vars_with_aliases = jinja_vars_with_aliases[key_path_part]
+            current_node = current_node[key_path_part]
         except KeyError as e:
             if walked_key_path:
                 msg = "instance-data '{key_path}' has no '{leaf}'".format(
