@@ -53,6 +53,8 @@ VALID_KEY_TYPES = (
     "ssh-rsa",
     "ssh-xmss-cert-v01@openssh.com",
     "ssh-xmss@openssh.com",
+    "ssh-mldsa44-ed25519",
+    "ssh-mldsa44-ed25519-cert",
 )
 
 _DISABLE_USER_SSH_EXIT = 142
@@ -174,6 +176,24 @@ class AuthKeyLineParser:
             try:
                 keytype, base64, comment = parse_ssh_key(remain)
             except TypeError:
+                toks = ent.split(None, 2)
+                if len(toks) >= 2:
+                    # _extract_options() consumes the first field as
+                    # options. If the remainder still looks like a key
+                    # line (keytype + base64), the first field was options
+                    # and the suspected key type is in the remainder;
+                    # otherwise the first field itself is suspect.
+                    keytype = toks[0]
+                    remain_toks = remain.split(None, 1)
+                    if len(remain_toks) == 2 and any(
+                        c in remain_toks[0] for c in ("-", "@")
+                    ):
+                        keytype = remain_toks[0]
+                    LOG.warning(
+                        "Ignoring authorized_keys entry with "
+                        "unrecognized key type: %s",
+                        keytype,
+                    )
                 return AuthKeyLine(src_line)
 
         return AuthKeyLine(
