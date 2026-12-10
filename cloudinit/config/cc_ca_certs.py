@@ -60,6 +60,7 @@ DISTRO_FAMILY = {
     "azurelinux": "rhel",
     "centos": "rhel",
     "cloudlinux": "rhel",
+    "eurolinux": "rhel",
     "fedora": "rhel",
     "mariner": "rhel",
     "opensuse-microos": "opensuse",
