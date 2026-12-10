@@ -310,9 +310,7 @@ class DataSource(CloudInitPickleMixin, metaclass=abc.ABCMeta):
         "user_data",
         "vendordata",
         "vendor-data",
-        # Provide ds/vendor_data to avoid redacting top-level
-        #  "vendor_data": {enabled: True}
-        "ds/vendor_data",
+        "ds",
     )
 
     # True on datasources that may not see hotplugged devices reflected

@@ -182,12 +182,11 @@ Example output:
 
    aws  # or openstack, azure, gce etc.
 
-One can also query datasource-specific meta-data on EC2, e.g.:
+One can also query datasource-specific meta-data on EC2 as root, e.g.:
 
 .. code-block:: shell-session
 
-   $ cloud-init query ds.meta_data.public_ipv4
-
+   $ sudo cloud-init query ds.meta_data.public_ipv4
 
 .. note::
 
