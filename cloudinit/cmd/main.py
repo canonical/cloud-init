@@ -1327,6 +1327,23 @@ def main(sysv_args=None):
     return all_stages(parser)
 
 
+def _stop_if_signalled() -> None:
+    """Exit instead of waiting for the next stage after an exit signal.
+
+    The signal handler raises SystemExit, but status_wrapper() turns that
+    into a normal stage return. Without this check, all_stages() would go
+    on to block in the next stage's accept() after systemd asked it to
+    stop (for example during a reboot) until systemd SIGKILLs it.
+    """
+    name = signal_handler.exit_signal()
+    if not name:
+        return
+    LOG.info("Received %s, not starting any further stages", name)
+    socket.sd_notify(f"STATUS=Stopped after receiving {name}.")
+    socket.sd_notify("STOPPING=1")
+    sys.exit(0)
+
+
 def all_stages(parser):
     """Run all stages in a single process using an ordering protocol."""
     LOG.info("Running cloud-init in single process mode.")
@@ -1345,6 +1362,7 @@ def all_stages(parser):
         # run local stage
         sync.systemd_exit_code = sub_main(args, parser)
 
+    _stop_if_signalled()
     # wait for cloud-init-network.service to start
     with sync("network"):
         # skip re-setting up logger
@@ -1353,6 +1371,7 @@ def all_stages(parser):
         # run init stage
         sync.systemd_exit_code = sub_main(args, parser)
 
+    _stop_if_signalled()
     # wait for cloud-config.service to start
     with sync("config"):
         # skip re-setting up logger
@@ -1361,6 +1380,7 @@ def all_stages(parser):
         # run config stage
         sync.systemd_exit_code = sub_main(args, parser)
 
+    _stop_if_signalled()
     # wait for cloud-final.service to start
     with sync("final"):
         # skip re-setting up logger
