@@ -3086,6 +3086,30 @@ class TestFindDevs:
         devlist = util.find_devs_with_netbsd(criteria=criteria)
         assert devlist == expected_devlist
 
+    @pytest.mark.parametrize("label", ("BACKUP", "ALBERT", "EFI", "cidata"))
+    @mock.patch("os.path.exists")
+    def test_find_devs_with_freebsd_label_keeps_prefix_chars(
+        self, m_exists, label
+    ):
+        """Labels starting with L, A, B or E are not stripped."""
+        m_exists.side_effect = lambda p: p == f"/dev/msdosfs/{label}"
+        devlist = util.find_devs_with_freebsd(criteria=f"LABEL={label}")
+        assert devlist == [f"/dev/msdosfs/{label}"]
+
+    @pytest.mark.parametrize("label", ("BACKUP", "ALBERT", "EFI", "cidata"))
+    @mock.patch("cloudinit.subp.subp")
+    def test_find_devs_with_netbsd_label_keeps_prefix_chars(
+        self, m_subp, label
+    ):
+        """Labels starting with L, A, B or E are not stripped."""
+        m_subp.side_effect = [
+            SubpResult("ld0 cd0", ""),
+            SubpResult("disklabel not written\n", ""),
+            SubpResult(f'ISO filesystem, label "{label}"\n', ""),
+        ]
+        devlist = util.find_devs_with_netbsd(criteria=f"LABEL={label}")
+        assert devlist == ["/dev/cd0"]
+
     @pytest.mark.parametrize(
         "criteria,expected_devlist",
         (
