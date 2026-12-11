@@ -53,6 +53,9 @@ chef:
   # Valid values are 'accept' and 'accept-no-persist'
   chef_license: "accept"
 
+  # Chef license key, needed for omnibus installs (or a license_id in omnibus_url)
+  chef_license_key: "<your-chef-license-key>"
+
   # Valid values are 'gems' and 'packages' and 'omnibus'
   install_type: "packages"
 

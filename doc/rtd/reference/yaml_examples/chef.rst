@@ -92,6 +92,8 @@ Example 2
      ``install_type`` is 'omnibus', pass pinned version string to the install
      script via ``omnibus_version``, and change the url to download via
      ``omnibus_url``.
+   - ``chef_license_key``: Chef license key, needed to download Chef for
+     ``omnibus`` installs, unless ``omnibus_url`` carries a ``license_id``.
    - ``force_install``: (boolean) run ``install_type`` code even if
      ``chef-client`` appears to be already installed.
    - If ``validation_cert``'s value is "system" then it is expected that the
