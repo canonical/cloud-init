@@ -195,7 +195,7 @@ class Apt(PackageManager):
                 "not attempt to install them: %s",
                 unavailable,
             )
-        to_install = [p for p in pkglist if p not in unavailable]
+        to_install = [p for p in pkglist if p.split("=")[0] not in unavailable]
         if to_install:
             self.run_package_command("install", pkgs=to_install)
         return unavailable
