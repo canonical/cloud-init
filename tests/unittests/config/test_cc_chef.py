@@ -479,13 +479,24 @@ class TestBootCMDSchema:
             ),
             (
                 {"chef": {"install_type": 1}},
-                "chef.install_type: 1 is not of type 'string'",
+                re.escape(
+                    "chef.install_type: 1 is not one of ['gems', 'omnibus']"
+                ),
             ),
             (
                 {"chef": {"install_type": "bogusenum"}},
                 re.escape(
                     "chef.install_type: 'bogusenum' is not one of"
-                    " ['packages', 'gems', 'omnibus']"
+                    " ['gems', 'omnibus'], chef.install_type: 'bogusenum'"
+                    " is not one of ['packages']"
+                ),
+            ),
+            (
+                {"chef": {"install_type": "packages"}},
+                re.escape(
+                    "chef.install_type:  Deprecated in version 26.3."
+                    " Use of ``packages`` for this value is deprecated."
+                    " Use ``omnibus`` instead."
                 ),
             ),
             (
@@ -505,6 +516,32 @@ class TestBootCMDSchema:
         schema = get_schema()
         with pytest.raises(SchemaValidationError, match=error_msg):
             validate_cloudconfig_schema(config, schema, strict=True)
+
+
+class TestInstallChef:
+    @pytest.mark.usefixtures("clear_deprecation_log")
+    def test_install_type_packages_is_deprecated(self, mocker, caplog):
+        cloud = get_cloud()
+        m_install = mocker.patch.object(cloud.distro, "install_packages")
+
+        cc_chef.install_chef(cloud, {})
+
+        assert m_install.call_args == mock.call(["chef"])
+        assert (
+            "Chef 'install_type' value 'packages' is deprecated in 26.3 and"
+            " scheduled to be removed in 27.3. Use 'omnibus' instead."
+        ) in caplog.text
+
+    @pytest.mark.usefixtures("clear_deprecation_log")
+    def test_install_type_omnibus_is_not_deprecated(self, mocker, caplog):
+        m_omnibus = mocker.patch(
+            "cloudinit.config.cc_chef.install_chef_from_omnibus"
+        )
+
+        cc_chef.install_chef(get_cloud(), {"install_type": "omnibus"})
+
+        assert m_omnibus.call_count == 1
+        assert "deprecated" not in caplog.text
 
 
 class TestHelpers:
