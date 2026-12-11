@@ -4,9 +4,6 @@ build:
   os: "ubuntu-22.04"
   tools:
     python: "3.11"
-
-sphinx:
-  configuration: doc/rtd/conf.py
 formats: all
 
 python:
