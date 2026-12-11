@@ -30,14 +30,14 @@ class Distro(rhel.Distro):
         self.resolve_conf_fn = "/etc/systemd/resolved.conf"
         self.init_cmd = ["systemctl"]
 
-        self.network_conf_fn = {"netplan": CLOUDINIT_NETPLAN_FILE}
+        self.network_conf_fn = CLOUDINIT_NETPLAN_FILE
         self.renderer_configs = {
             "networkd": {
                 "resolv_conf_fn": self.resolve_conf_fn,
                 "network_conf_dir": self.network_conf_dir,
             },
             "netplan": {
-                "netplan_path": self.network_conf_fn["netplan"],
+                "netplan_path": self.network_conf_fn,
                 "netplan_header": NETWORK_FILE_HEADER,
                 "postcmds": "True",
             },
