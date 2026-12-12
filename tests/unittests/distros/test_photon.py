@@ -14,7 +14,10 @@ SYSTEM_INFO = {
 
 class TestPhoton:
     distro = get_distro("photon", SYSTEM_INFO)
-    expected_log_line = "Rely on PhotonOS default network config"
+    expected_log_line = (
+        "Skipping generating fallback_config as "
+        "disable_fallback_netcfg is: True"
+    )
 
     def test_network_renderer(self):
         assert self.distro._cfg["network"]["renderers"] == "networkd"

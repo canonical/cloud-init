@@ -3,6 +3,7 @@
 """Tests cc_apt_pipelining handler"""
 
 import re
+from typing import Any, Dict, Optional
 from unittest import mock
 
 import pytest
@@ -18,31 +19,56 @@ from tests.unittests.helpers import skipUnlessJsonSchema
 
 class TestAptPipelining:
     @mock.patch("cloudinit.config.cc_apt_pipelining.util.write_file")
-    def test_not_disabled_by_default(self, m_write_file):
+    def test_not_disabled_by_default(
+        self, m_write_file: mock.MagicMock
+    ) -> None:
         """ensure that default behaviour is to not disable pipelining"""
-        cc_apt_pipelining.handle("foo", {}, None, None)
+        cc_apt_pipelining.handle("foo", {}, mock.MagicMock(), [])
         assert 0 == m_write_file.call_count
 
     @mock.patch("cloudinit.config.cc_apt_pipelining.util.write_file")
-    def test_false_disables_pipelining(self, m_write_file):
+    def test_false_disables_pipelining(
+        self, m_write_file: mock.MagicMock
+    ) -> None:
         """ensure that pipelining can be disabled with correct config"""
         cc_apt_pipelining.handle(
-            "foo", {"apt_pipelining": "false"}, None, None
+            "foo", {"apt_pipelining": "false"}, mock.MagicMock(), []
         )
         assert 1 == m_write_file.call_count
         args, _ = m_write_file.call_args
         assert cc_apt_pipelining.DEFAULT_FILE == args[0]
         assert 'Pipeline-Depth "0"' in args[1]
 
+    @pytest.mark.usefixtures("clear_deprecation_log")
+    @mock.patch("cloudinit.config.cc_apt_pipelining.util.write_file")
+    def test_deprecate_module_warning(
+        self, m_write_file: mock.MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Assert warning is logged for deprecated module."""
+        cc_apt_pipelining.handle(
+            "foo", {"apt_pipelining": "false"}, mock.MagicMock(), []
+        )
+        assert "Module cc_apt_pipelining is deprecated in" in caplog.text
+        assert "deprecat" in caplog.text
+
     @pytest.mark.parametrize(
         "config, error_msg",
         (
             # Valid schemas
             ({}, None),
-            ({"apt_pipelining": 1}, None),
-            ({"apt_pipelining": True}, None),
-            ({"apt_pipelining": False}, None),
-            ({"apt_pipelining": "os"}, None),
+            # Valid, yet deprecated schemas
+            ({"apt_pipelining": 1}, "Deprecated in version"),
+            ({"apt_pipelining": True}, "Deprecated in version"),
+            ({"apt_pipelining": False}, "Deprecated in version"),
+            ({"apt_pipelining": "os"}, "Deprecated in version"),
+            (
+                {"apt_pipelining": 5},
+                re.escape(
+                    "Cloud config schema deprecations: apt_pipelining:  "
+                    "Deprecated in version 26.3. The apt_pipelining module "
+                    "is deprecated and scheduled to be removed in 31.3."
+                ),
+            ),
             # Invalid schemas
             ({"apt_pipelining": "none"}, "Deprecated in version"),
             ({"apt_pipelining": "unchanged"}, "Deprecated in version"),
@@ -55,7 +81,9 @@ class TestAptPipelining:
         ),
     )
     @skipUnlessJsonSchema()
-    def test_schema_validation(self, config, error_msg):
+    def test_schema_validation(
+        self, config: Dict[str, Any], error_msg: Optional[str]
+    ) -> None:
         """Assert expected schema validation and error messages."""
         # New-style schema $defs exist in config/cloud-init-schema*.json
         schema = get_schema()

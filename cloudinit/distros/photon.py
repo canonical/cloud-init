@@ -4,7 +4,7 @@
 
 import logging
 
-from cloudinit import distros, helpers, net, subp, util
+from cloudinit import distros, helpers, subp, util
 from cloudinit.distros import PackageList
 from cloudinit.distros import rhel_util as rhutil
 from cloudinit.settings import PER_ALWAYS, PER_INSTANCE
@@ -17,6 +17,7 @@ class Distro(distros.Distro):
     network_conf_dir = "/etc/systemd/network/"
     systemd_locale_conf_fn = "/etc/locale.conf"
     resolve_conf_fn = "/etc/systemd/resolved.conf"
+    disable_fallback_config = True
 
     renderer_configs = {
         "networkd": {
@@ -50,20 +51,6 @@ class Distro(distros.Distro):
         except subp.ProcessExecutionError:
             util.logexc(LOG, "Command %s failed", cmd)
             return True, None, None
-
-    def generate_fallback_config(self):
-        key = "disable_fallback_netcfg"
-        disable_fallback_netcfg = self._cfg.get(key, True)
-        LOG.debug("%s value is: %s", key, disable_fallback_netcfg)
-
-        if not disable_fallback_netcfg:
-            return net.generate_fallback_config()
-
-        LOG.info(
-            "Skipping generate_fallback_config. Rely on PhotonOS default "
-            "network config"
-        )
-        return None
 
     def apply_locale(self, locale, out_fn=None):
         # This has a dependency on glibc-i18n, user need to manually install it

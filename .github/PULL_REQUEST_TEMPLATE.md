@@ -45,6 +45,9 @@ LP: #NNNNNN (Launchpad bug number. Remove line if irrelevant)
 ```
 
 ## Additional Context
+<!-- List any AI tools used and briefly describe their role, or leave empty if unused-->
+AI tool(s) used and its role:
+-
 <!-- If relevant -->
 
 ## Test Steps
