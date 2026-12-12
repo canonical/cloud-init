@@ -20,6 +20,7 @@ import logging
 import os
 import sys
 from errno import EACCES
+from typing import Any
 
 from cloudinit import atomic_helper, util
 from cloudinit.cmd.devel import read_cfg_paths
@@ -230,16 +231,33 @@ def _find_instance_data_leaf_by_varname_path(
     path components into the instance_data and look up a matching jinja
     variable name or cloud-init's underscore-delimited key aliases.
 
-    :raises: ValueError when varname represents an invalid key name or path or
+    :raises: ValueError when varname represents an invalid key name or path,
+        including a path that descends into a non-dict or redacted value, or
         if list-keys is provided by varname isn't a dict object.
     """
     walked_key_path = ""
     response = jinja_vars_without_aliases
+    # Node being walked; may become a non-dict value such as a redacted str
+    current_node: Any = jinja_vars_with_aliases
     for key_path_part in varname.split("."):
+        if not isinstance(current_node, dict):
+            if current_node == REDACT_SENSITIVE_VALUE:
+                msg = (
+                    "instance-data '{key_path}' is redacted for non-root"
+                    " user. Try sudo".format(key_path=walked_key_path)
+                )
+            else:
+                msg = (
+                    "instance-data '{key_path}' is not a dict, cannot look"
+                    " up '{leaf}'".format(
+                        key_path=walked_key_path, leaf=key_path_part
+                    )
+                )
+            raise ValueError(msg)
         try:
             # Walk key path using complete aliases dict, yet response
             # should only contain jinja_without_aliases
-            jinja_vars_with_aliases = jinja_vars_with_aliases[key_path_part]
+            current_node = current_node[key_path_part]
         except KeyError as e:
             if walked_key_path:
                 msg = "instance-data '{key_path}' has no '{leaf}'".format(
