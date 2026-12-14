@@ -5,7 +5,12 @@ from unittest import mock
 
 import pytest
 
-from cloudinit.config.cc_grub_dpkg import fetch_idevs, handle
+from cloudinit.config.cc_grub_dpkg import (
+    DEBCONF_LOCK_RETRIES,
+    DEBCONF_LOCK_RETRY_SLEEP,
+    fetch_idevs,
+    handle,
+)
 from cloudinit.config.schema import (
     SchemaValidationError,
     get_schema,
@@ -150,6 +155,12 @@ class TestFetchIdevs:
 class TestHandle:
     """Tests cc_grub_dpkg.handle()"""
 
+    DEBCONF_LOCK_STDERR = (
+        'debconf: DbDriver "config": '
+        "/var/cache/debconf/config.dat is locked by "
+        "another process: Resource temporarily unavailable"
+    )
+
     @pytest.mark.parametrize(
         "cfg_idevs,cfg_idevs_empty,fetch_idevs_output,"
         "expected_log_output,is_uefi",
@@ -268,6 +279,92 @@ class TestHandle:
         handle(mock.Mock(), cfg, mock.Mock(), mock.Mock())
         print(m_log.debug.call_args_list)
         m_log.debug.assert_called_with(*expected_log_output)
+
+    @pytest.mark.parametrize(
+        "subp_side_effect,expected_subp_calls,expected_sleep_calls,"
+        "expected_logexc_calls",
+        [
+            (
+                [
+                    ProcessExecutionError(
+                        stderr=DEBCONF_LOCK_STDERR, exit_code=1
+                    ),
+                    ProcessExecutionError(
+                        stderr=DEBCONF_LOCK_STDERR, exit_code=1
+                    ),
+                    SubpResult("", ""),
+                ],
+                3,
+                2,
+                0,
+            ),
+            (
+                [
+                    ProcessExecutionError(
+                        stderr=DEBCONF_LOCK_STDERR, exit_code=1
+                    )
+                ]
+                * (DEBCONF_LOCK_RETRIES + 1),
+                DEBCONF_LOCK_RETRIES + 1,
+                DEBCONF_LOCK_RETRIES,
+                1,
+            ),
+            (
+                [
+                    ProcessExecutionError(
+                        stderr="debconf syntax error", exit_code=1
+                    )
+                ],
+                1,
+                0,
+                1,
+            ),
+        ],
+    )
+    @mock.patch("cloudinit.config.cc_grub_dpkg.time.sleep")
+    @mock.patch("cloudinit.config.cc_grub_dpkg.util.logexc")
+    @mock.patch("cloudinit.config.cc_grub_dpkg.subp.subp")
+    @mock.patch("cloudinit.config.cc_grub_dpkg.is_efi_booted")
+    def test_handle_debconf_lock_retries(
+        self,
+        m_is_efi_booted,
+        m_subp,
+        m_logexc,
+        m_sleep,
+        subp_side_effect,
+        expected_subp_calls,
+        expected_sleep_calls,
+        expected_logexc_calls,
+    ):
+        """Test retries when debconf-set-selections hits lock contention."""
+        m_is_efi_booted.return_value = False
+        m_subp.side_effect = subp_side_effect
+        cfg = {
+            "grub_dpkg": {
+                "enabled": True,
+                "grub-pc/install_devices": "/dev/sda",
+                "grub-pc/install_devices_empty": False,
+            }
+        }
+        expected_data = (
+            "grub-pc grub-pc/install_devices string /dev/sda\n"
+            "grub-pc grub-pc/install_devices_empty boolean false\n"
+        )
+
+        handle("grub_dpkg", cfg, mock.Mock(), [])
+
+        assert expected_subp_calls == m_subp.call_count
+        assert [
+            mock.call(
+                ["debconf-set-selections"],
+                data=expected_data,
+                update_env={"LC_ALL": "C"},
+            )
+        ] * expected_subp_calls == m_subp.call_args_list
+        assert [
+            mock.call(DEBCONF_LOCK_RETRY_SLEEP)
+        ] * expected_sleep_calls == m_sleep.call_args_list
+        assert expected_logexc_calls == m_logexc.call_count
 
 
 class TestGrubDpkgSchema:
