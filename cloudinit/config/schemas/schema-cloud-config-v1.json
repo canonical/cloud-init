@@ -1340,7 +1340,7 @@
             "exec": {
               "type": "boolean",
               "default": false,
-              "description": "Set true if we should run or not run chef (defaults to false, unless a gem installed is requested where this will then default to true)."
+              "description": "Set true if we should run or not run chef (defaults to false, unless the deprecated ``gems`` install type is used, where this will then default to true)."
             },
             "client_key": {
               "type": "string",
@@ -1443,12 +1443,23 @@
             "install_type": {
               "type": "string",
               "default": "packages",
-              "enum": [
-                "packages",
-                "gems",
-                "omnibus"
+              "oneOf": [
+                {
+                  "enum": [
+                    "packages",
+                    "omnibus"
+                  ]
+                },
+                {
+                  "deprecated": true,
+                  "deprecated_version": "26.3",
+                  "deprecated_description": "The ``gems`` install type is scheduled to be removed in 31.3. Use ``packages`` or ``omnibus`` instead.",
+                  "enum": [
+                    "gems"
+                  ]
+                }
               ],
-              "description": "The type of installation for chef. It can be one of the following values:\n- ``packages``\n- ``gems``\n- ``omnibus``"
+              "description": "The type of installation for chef. It can be one of the following values:\n- ``packages``\n- ``omnibus``"
             },
             "run_list": {
               "type": "array",

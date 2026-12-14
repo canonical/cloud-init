@@ -88,7 +88,7 @@ Example 2
 
 .. note::
    - ``chef_license``: Valid values are 'accept' and 'accept-no-persist'.
-   - ``install_type``: Valid values are 'gems', 'packages' and 'omnibus'. If
+   - ``install_type``: Valid values are 'packages' and 'omnibus'. If
      ``install_type`` is 'omnibus', pass pinned version string to the install
      script via ``omnibus_version``, and change the url to download via
      ``omnibus_url``.
@@ -171,8 +171,6 @@ https://packages.chef.io/chef.asc
         -----END RSA PRIVATE KEY-----
 
 .. note::
-   11.10 will fail if ``install_type`` is "gems" (LP: #960576).
-
    The value of ``validation_cert`` is not used if ``validation_key`` is
    defined, but the variable needs to be defined (LP: #960547).
 
