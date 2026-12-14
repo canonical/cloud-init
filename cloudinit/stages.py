@@ -975,6 +975,37 @@ class Init:
             return cfg["network"]
         return cfg
 
+    def _get_single_datasource_network_config_sources(
+        self,
+    ) -> Optional[Tuple[NetworkConfigSource, ...]]:
+        """Get network source precedence for the sole configured datasource."""
+        cfg_list, pkg_list = self._get_datasources()
+        # "None" is the fallback datasource, not a real source of
+        # datasource-specific network configuration. Exclude it from
+        # the set of configured datasources.
+        configured = {
+            ds_name
+            for ds_name in cfg_list
+            if ds_name and str(ds_name).lower() != "none"
+        }
+        # If more than one real datasource is configured, discovery would
+        # choose among them and no single ordering can be selected here.
+        if len(configured) != 1:
+            return None
+
+        # Resolve the configured datasource using the same dependencies and
+        # package search behavior used during normal datasource discovery.
+        ds_list = sources.list_sources(
+            list(configured),
+            copy.deepcopy(self.ds_deps),
+            pkg_list,
+        )
+        # Be conservative if the datasource cannot be resolved or resolution
+        # produces multiple classes; the generic ordering remains the fallback.
+        if len(ds_list) != 1:
+            return None
+        return ds_list[0].network_config_sources
+
     def _find_networking_config(
         self,
     ) -> Tuple[Union[Netv1, Netv2, None], Union[NetworkConfigSource, str]]:
@@ -996,7 +1027,10 @@ class Init:
             if hasattr(self.ds, "network_config"):
                 available_cfgs[NetworkConfigSource.DS] = self.ds.network_config
         else:
-            order = sources.DataSource.network_config_sources
+            order = (
+                self._get_single_datasource_network_config_sources()
+                or sources.DataSource.network_config_sources
+            )
 
         for cfg_source in order:
             if not isinstance(cfg_source, NetworkConfigSource):
