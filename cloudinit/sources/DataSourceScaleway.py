@@ -10,7 +10,7 @@ import logging
 import os
 import socket
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import requests
@@ -18,7 +18,6 @@ from requests.exceptions import ConnectionError
 
 # Note: `urllib3` is transitively installed by `requests`
 from urllib3.connection import HTTPConnection
-from urllib3.poolmanager import PoolManager
 
 from cloudinit import dmi, performance, sources, url_helper, util
 from cloudinit.event import EventScope, EventType
@@ -41,20 +40,29 @@ class SourceAddressAdapter(requests.adapters.HTTPAdapter):
     Adapter for requests to choose the local address to bind to.
     """
 
-    def __init__(self, source_address, **kwargs):
+    def __init__(self, source_address: Tuple[str, int], **kwargs: Any) -> None:
         self.source_address = source_address
         super(SourceAddressAdapter, self).__init__(**kwargs)
 
-    def init_poolmanager(self, connections, maxsize, block=False):
+    def init_poolmanager(
+        self,
+        connections: int,
+        maxsize: int,
+        block: bool = False,
+        **pool_kwargs: Any,
+    ) -> None:
         socket_options = HTTPConnection.default_socket_options + [
             (socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         ]
-        self.poolmanager = PoolManager(
-            num_pools=connections,
-            maxsize=maxsize,
-            block=block,
-            source_address=self.source_address,
-            socket_options=socket_options,
+        super().init_poolmanager(
+            connections,
+            maxsize,
+            block,
+            **{
+                **pool_kwargs,
+                "source_address": self.source_address,
+                "socket_options": socket_options,
+            },
         )
 
 
