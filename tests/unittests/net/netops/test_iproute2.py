@@ -131,6 +131,43 @@ class TestOps:
         ]
 
     @mock.patch.object(iproute2.subp, "subp")
+    def test_append_route_onlink(self, m_subp):
+        iproute2.Iproute2.append_route(
+            "ens5", "169.254.169.253/32", "169.254.0.1", onlink=True
+        )
+        # onlink is only valid together with a gateway
+        iproute2.Iproute2.append_route(
+            "ens5", "169.254.169.253/32", "0.0.0.0", onlink=True
+        )
+        assert m_subp.call_args_list == [
+            mock.call(
+                [
+                    "ip",
+                    "-4",
+                    "route",
+                    "append",
+                    "169.254.169.253/32",
+                    "via",
+                    "169.254.0.1",
+                    "dev",
+                    "ens5",
+                    "onlink",
+                ]
+            ),
+            mock.call(
+                [
+                    "ip",
+                    "-4",
+                    "route",
+                    "append",
+                    "169.254.169.253/32",
+                    "dev",
+                    "ens5",
+                ]
+            ),
+        ]
+
+    @mock.patch.object(iproute2.subp, "subp")
     def test_add_addr(self, m_subp):
         iproute2.Iproute2.add_addr("wlan0", "10.0.17.0", "10.0.17.255")
         assert m_subp.call_args_list == [

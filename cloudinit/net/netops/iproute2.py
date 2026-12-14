@@ -60,10 +60,16 @@ class Iproute2(NetOps):
         )
 
     @staticmethod
-    def append_route(interface: str, address: str, gateway: str):
+    def append_route(
+        interface: str, address: str, gateway: str, onlink: bool = False
+    ):
         gateway_args = []
+        onlink_args = []
         if gateway and gateway != "0.0.0.0":
             gateway_args = ["via", gateway]
+            # The kernel only accepts "onlink" together with a gateway.
+            if onlink:
+                onlink_args = ["onlink"]
         subp.subp(
             [
                 "ip",
@@ -74,6 +80,7 @@ class Iproute2(NetOps):
                 *gateway_args,
                 "dev",
                 interface,
+                *onlink_args,
             ]
         )
 

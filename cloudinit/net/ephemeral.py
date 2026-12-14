@@ -3,6 +3,7 @@
 """Module for ephemeral network context managers"""
 
 import contextlib
+import ipaddress
 import logging
 from functools import partial
 from typing import (
@@ -201,7 +202,13 @@ class EphemeralIPv4Network:
     def _bringup_static_routes(self):
         # static_routes = [("169.254.169.254/32", "130.56.248.255"),
         #                  ("0.0.0.0/0", "130.56.240.1")]
+        # Networks known to be directly reachable on the interface: its own
+        # prefix, plus any DHCP route given without a gateway (0.0.0.0).
+        connected = [ipaddress.ip_interface(self.cidr).network]
         for net_address, gateway in self.static_routes:
+            onlink = self._is_offlink(gateway, connected)
+            if gateway == "0.0.0.0" and net_address != "0.0.0.0/0":
+                connected.append(ipaddress.ip_network(net_address, False))
             # Use "append" rather than "add" since the DHCP server may provide
             # rfc3442 classless static routes with multiple routes to the same
             # subnet via different routers or local interface addresses.
@@ -210,7 +217,7 @@ class EphemeralIPv4Network:
             #
             # RHBZ: #2003231
             self.distro.net_ops.append_route(
-                self.interface, net_address, gateway
+                self.interface, net_address, gateway, onlink=onlink
             )
             self.cleanup_cmds.insert(
                 0,
@@ -221,6 +228,23 @@ class EphemeralIPv4Network:
                     gateway=gateway,
                 ),
             )
+
+    @staticmethod
+    def _is_offlink(gateway, connected) -> bool:
+        """Return True if gateway is not inside any directly connected net.
+
+        For example a /32 lease (as on EC2 IPv6-only subnets) has no
+        connected route covering its gateway, so the kernel rejects
+        "via <gateway>" with "Nexthop has invalid gateway" unless the route
+        is flagged "onlink".
+        """
+        if not gateway or gateway == "0.0.0.0":
+            return False
+        try:
+            gw = ipaddress.ip_address(gateway)
+        except ValueError:
+            return False
+        return not any(gw in network for network in connected)
 
     def _bringup_router(self):
         """Perform the ip commands to fully setup the router if needed."""
