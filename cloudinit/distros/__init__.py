@@ -139,7 +139,11 @@ class OWASPEventLevel(Enum):
 
 
 class OWASPEventType(Enum):
-    """OWASP security event types."""
+    """OWASP security event types.
+
+    The OWASP event-type values are standardized by the OWASP vocabulary at
+    https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html
+    """
 
     # Authentication events [AUTHN]
     AUTHN_PASSWORD_CHANGE = "authn_password_change"
@@ -1306,12 +1310,23 @@ class Distro(persistence.CloudInitPickleMixin, metaclass=abc.ABCMeta):
         return True
 
     @final
+    @sec_log_password_changed_batch
     def chpasswd(self, plist_in: List[Tuple[str, str]], hashed: bool):
+        """Set user passwords in bulk for a list of user password tuples.
+
+        The security event for each changed password is logged by this
+        entry point and calls distro-specific _chpasswd hook to support
+        interacting with the correct utilities.
+        """
         return self._chpasswd(plist_in, hashed)
 
-    @sec_log_password_changed_batch
     def _chpasswd(self, plist_in: List[Tuple[str, str]], hashed: bool):
-        """Set passwords in bulk; overridden for per-user BSD operations."""
+        """Distro-specific bulk password set for multi-line user:password list.
+
+        Provide this content as stdin to the chpasswd command where
+        multi-line input is supported. Overridden by distros whose password
+        commands cannot parse mutli-line input.
+        """
         payload = (
             "\n".join(
                 (":".join([name, password]) for name, password in plist_in)

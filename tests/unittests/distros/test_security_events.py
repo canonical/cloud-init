@@ -1,5 +1,7 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
+import pkgutil
+
 import pytest
 
 from cloudinit import distros, subp
@@ -84,7 +86,24 @@ def test_create_user_only_logs_new_users(pre_existing, mocker, caplog):
     assert security_events(caplog) == expected
 
 
-DISTRO_NAMES = ["ubuntu", "freebsd", "netbsd", "openbsd", "dragonflybsd"]
+def _all_distro_names():
+    """Return every distro name in cloudinit/distros defining a Distro.
+
+    This guard covers any future distro module automatically: helper
+    modules without a Distro class (as well as the BSD base class) are
+    skipped, all concrete distros are tested.
+    """
+    names = []
+    for module in pkgutil.iter_modules([distros.__path__[0]]):
+        try:
+            distros.fetch(module.name)
+        except (ImportError, AttributeError):
+            continue
+        names.append(module.name)
+    return sorted(names)
+
+
+DISTRO_NAMES = _all_distro_names()
 
 
 @pytest.mark.parametrize(
@@ -248,6 +267,12 @@ def test_empty_password_batch(mocker, caplog):
 
 
 def test_bsd_batch_partial_failure(mocker, caplog):
+    """No security events are logged for a partially-failed batch.
+
+    Events are only emitted once the whole batch has succeeded, so the
+    password change for 'first' that completed before the failure of
+    'second' is not logged.
+    """
     distro = get_distro("freebsd")
     mocker.patch(
         "cloudinit.subp.subp",
@@ -255,12 +280,7 @@ def test_bsd_batch_partial_failure(mocker, caplog):
     )
     with pytest.raises(subp.ProcessExecutionError):
         distro.chpasswd([("first", "secret"), ("second", "secret")], False)
-    assert security_events(caplog) == [
-        expected_event(
-            "authn_password_change:cloud-init,first",
-            "Password changed for user 'first'",
-        )
-    ]
+    assert security_events(caplog) == []
 
 
 @pytest.mark.parametrize(

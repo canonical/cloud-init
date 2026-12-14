@@ -150,8 +150,17 @@ class BSD(distros.Distro):
         LOG.debug("Cannot set the locale.")
 
     def _chpasswd(self, plist_in: List[Tuple[str, str]], hashed: bool):
+        """Bulk password set for multiple users on BSD.
+
+        Individual password set operations are performed on BSD because
+        BSD's chpasswd command does not support parsing multi-line
+        input from stdin.
+
+        The hook _set_passwd is called to avoid duplicated security event
+        logs.
+        """
         for name, password in plist_in:
-            self.set_passwd(name, password, hashed=hashed)
+            self._set_passwd(name, password, hashed=hashed)
 
     @staticmethod
     def get_proc_ppid(pid):
