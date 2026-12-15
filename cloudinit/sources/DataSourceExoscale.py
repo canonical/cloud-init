@@ -132,7 +132,7 @@ class DataSourceExoscale(sources.DataSource):
 
         return True
 
-    def get_config_obj(self) -> dict:
+    def get_config_obj(self) -> Dict[str, Any]:
         return self.extra_config
 
     @staticmethod
