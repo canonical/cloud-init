@@ -8,6 +8,12 @@ cloud-init (26.3~1gd8f758fc-0ubuntu2) UNRELEASED; urgency=medium
   * drop patches now included:
     - d/p/udev-settle-after-mkfs.patch
 
+  [ skyeyesec333 ]
+  * d/cloud-init.maintscript: remove the obsolete logrotate configuration
+    retained by the cloud-init metapackage after the cloud-init-base split.
+    Preserve local changes as a dpkg backup. (LP: #2152107)
+  * d/tests: exercise conffile migration with disposable dpkg roots.
+
  -- Nicholas Lindsey <nicholas.lindsey@canonical.com>  Fri, 04 Dec 2026 14:24:45 -0500
 
 cloud-init (26.3~1gd8f758fc-0ubuntu1) tenacious; urgency=medium
