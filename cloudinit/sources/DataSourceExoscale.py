@@ -4,8 +4,11 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
 import logging
+from typing import Any, Dict, Optional
 
 from cloudinit import atomic_helper, dmi, helpers, sources, url_helper, util
+from cloudinit.distros import Distro
+from cloudinit.helpers import Paths
 from cloudinit.sources.helpers import ec2
 
 LOG = logging.getLogger(__name__)
@@ -26,7 +29,7 @@ class DataSourceExoscale(sources.DataSource):
 
     url_max_wait = 120
 
-    def __init__(self, sys_cfg, distro, paths):
+    def __init__(self, sys_cfg: Dict[str, Any], distro: Distro, paths: Paths) -> None:
         super(DataSourceExoscale, self).__init__(sys_cfg, distro, paths)
         LOG.debug("Initializing the Exoscale datasource")
 
@@ -37,9 +40,9 @@ class DataSourceExoscale(sources.DataSource):
         )
         self.url_timeout = self.ds_cfg.get("timeout", URL_TIMEOUT)
         self.url_retries = self.ds_cfg.get("retries", URL_RETRIES)
-        self.extra_config = {}
+        self.extra_config: Dict[str, Any] = {}
 
-    def activate(self, cfg, is_new_instance):
+    def activate(self, cfg: Dict[str, Any], is_new_instance: bool) -> None:
         """Adjust set_passwords module to run 'always' during each boot"""
         # We run the set password config module on every boot in order to
         # enable resetting the instance's password via the exoscale console
@@ -54,7 +57,7 @@ class DataSourceExoscale(sources.DataSource):
         if sem_helper.clear("config_" + mod, None):
             LOG.debug("Overriding module set_passwords with frequency always")
 
-    def wait_for_metadata_service(self):
+    def wait_for_metadata_service(self) -> bool:
         """Wait for the metadata service to be reachable."""
 
         metadata_url = "{}/{}/meta-data/instance-id".format(
@@ -70,7 +73,7 @@ class DataSourceExoscale(sources.DataSource):
 
         return bool(url)
 
-    def crawl_metadata(self):
+    def crawl_metadata(self) -> Dict[str, Any]:
         """
         Crawl the metadata service when available.
 
@@ -90,7 +93,7 @@ class DataSourceExoscale(sources.DataSource):
             self.url_retries,
         )
 
-    def _get_data(self):
+    def _get_data(self) -> bool:
         """Fetch the user data, the metadata and the VM password
         from the metadata service.
 
@@ -129,14 +132,17 @@ class DataSourceExoscale(sources.DataSource):
 
         return True
 
-    def get_config_obj(self):
+    def get_config_obj(self) -> dict:
         return self.extra_config
 
     @staticmethod
-    def ds_detect():
-        return dmi.read_dmi_data("system-product-name").startswith(
-            EXOSCALE_DMI_NAME
-        )
+    def ds_detect() -> bool:
+        system_product_name = dmi.read_dmi_data("system-product-name")
+        if system_product_name:
+            return system_product_name.startswith(
+                EXOSCALE_DMI_NAME
+            )
+        return False
 
 
 # Used to match classes to dependencies
@@ -156,7 +162,7 @@ def get_password(
     password_server_port=PASSWORD_SERVER_PORT,
     url_timeout=URL_TIMEOUT,
     url_retries=URL_RETRIES,
-):
+) -> Optional[str]:
     """Obtain the VM's password if set.
 
     Once fetched the password is marked saved. Future calls to this method may
@@ -194,7 +200,7 @@ def read_metadata(
     password_server_port=PASSWORD_SERVER_PORT,
     url_timeout=URL_TIMEOUT,
     url_retries=URL_RETRIES,
-):
+) -> Dict[str, Any]:
     """Query the metadata server and return the retrieved data."""
     crawled_metadata = {}
     crawled_metadata["_metadata_api_version"] = api_version
