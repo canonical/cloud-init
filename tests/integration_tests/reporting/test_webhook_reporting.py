@@ -92,7 +92,9 @@ def _parse_events(output: str) -> List[dict]:
     return events
 
 
-def _wait_for_events(client: IntegrationInstance, timeout: int = 60) -> List[dict]:
+def _wait_for_events(
+    client: IntegrationInstance, timeout: int = 60
+) -> List[dict]:
     """Read the posted events, waiting until delivery is complete.
 
     Each cloud-init stage invocation flushes its queued webhook events
