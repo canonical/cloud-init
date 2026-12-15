@@ -3,7 +3,6 @@
 """Tests for reporting and event handling."""
 
 import json
-import time
 from typing import List
 
 import pytest
@@ -73,56 +72,6 @@ def _wait_for_endpoint(client: IntegrationInstance, timeout: int = 60) -> None:
     )
 
 
-def _parse_events(output: str) -> List[dict]:
-    """Parse echo server output, one JSON reporting event per line.
-
-    A trailing line may be observed mid-append while a POST body is
-    being written; unparseable lines are skipped here and retried by
-    _wait_for_events, which surfaces the raw output if delivery never
-    completes.
-    """
-    events = []
-    for line in output.splitlines():
-        if not line.strip():
-            continue
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return events
-
-
-def _wait_for_events(
-    client: IntegrationInstance, timeout: int = 60
-) -> List[dict]:
-    """Read the posted events, waiting until delivery is complete.
-
-    Each cloud-init stage invocation flushes its queued webhook events
-    before exiting, so the `modules-final` finish event is the last line
-    written by the stage sequence run in this test.
-
-    Wait on the finish event so the output file is never read
-    while events are still being delivered.
-    """
-    deadline = time.monotonic() + timeout
-    while True:
-        output = client.read_from_file(OUTPUT_FILE)
-        events = _parse_events(output)
-        if any(
-            event.get("name") == "modules-final"
-            and event.get("event_type") == "finish"
-            for event in events
-        ):
-            return events
-        if time.monotonic() >= deadline:
-            raise AssertionError(
-                f"Timed out after {timeout}s waiting for the "
-                f"modules-final finish event in {OUTPUT_FILE}; "
-                f"raw output:\n{output}"
-            )
-        time.sleep(1)
-
-
 def _assert_reporting_contract(events: List[dict]) -> None:
     """Assert the webhook reporter delivered the expected events."""
     assert events, "no events were posted to the webhook endpoint"
@@ -171,14 +120,16 @@ def _assert_reporting_contract(events: List[dict]) -> None:
             if event["name"].startswith(f"{stage}/config-")
             and event["event_type"] == "start"
         }
-        finishes = {
+        finishes_names = {
             event["name"]
             for event in events
             if event["name"].startswith(f"{stage}/config-")
             and event["event_type"] == "finish"
         }
         assert starts == expected, f"{stage}: unexpected events: {events}"
-        assert finishes == expected, f"{stage}: unexpected events: {events}"
+        assert (
+            finishes_names == expected
+        ), f"{stage}: unexpected events: {events}"
         for event in events:
             if event["name"] in expected and event["event_type"] == "finish":
                 assert event["result"] == "SUCCESS", event
@@ -218,5 +169,8 @@ def test_webhook_reporting(client: IntegrationInstance):
     verify_clean_log(client.read_from_file("/var/log/cloud-init.log"))
     verify_clean_boot(client)
 
-    events = _wait_for_events(client)
+    events = [
+        json.loads(line)
+        for line in client.read_from_file(OUTPUT_FILE).splitlines()
+    ]
     _assert_reporting_contract(events)
