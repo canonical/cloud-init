@@ -21,6 +21,9 @@ MODULES_CFG = "/etc/cloud/cloud.cfg.d/99_webhook_reporting_test.cfg"
 
 USER_DATA = f"""\
 #cloud-config
+write_files:
+    - path: /test.out
+      content: check
 reporting:
   webserver:
     type: webhook
