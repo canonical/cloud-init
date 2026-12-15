@@ -7,7 +7,7 @@
 # dedicated to cloud-init QA usage only.
 #
 # Cloud credentials are read from the PYCLOUDLIB_TOML_B64 repo secret
-# to run_azure the [azure] config section is required in pycloudlib.toml.
+# which must contain the [azure] config section.
 
 name: "8-hourly: Cleanup stale QA cloud instances"
 
@@ -18,11 +18,6 @@ on:
         description: "Delete cloud resources older than this many hours (default 96, minimum 24, maximum 700)"
         required: false
         type: number
-      run_azure:
-        description: "Run the Azure cleanup job"
-        required: false
-        type: boolean
-        default: true
   schedule:
     - cron: "13 */8 * * *"  # Every 8 hours
 
@@ -82,8 +77,8 @@ jobs:
     name: cloud-cleanup-azure
     runs-on: ubuntu-latest
     needs: check
-    if: github.repository == 'canonical/cloud-init' && (github.event_name == 'schedule' || inputs.run_azure)
-    timeout-minutes: 90
+    if: github.repository == 'canonical/cloud-init'
+    timeout-minutes: 10
     env:
       HOURS_OLD: ${{ inputs.hours_old || 96 }}
       PYCLOUDLIB_TOML_B64: ${{ secrets.PYCLOUDLIB_TOML_B64 }}
