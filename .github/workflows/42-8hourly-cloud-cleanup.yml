@@ -97,13 +97,82 @@ jobs:
         run: |
           set -euo pipefail
 
-          # A failure on a single resource must not abort the whole
-          # cleanup pass: warn, skip the offending resource, keep cleaning
-          # up the rest and fail the job at the very end.
-          rc=0
+          # A failure to release a single resource must not abort the whole
+          # cleanup pass: warn and skip the offending resource and continue.
+
+          # The "::warning::" workflow command surfaces the skip as an
+          # annotation in the job UI instead instead of buried in the log.
           warn_skip() {
-            echo "WARN: $*" >&2
-            rc=1
+            echo "::warning::$*" >&2
+          }
+
+          # Delete a single stale VM, force-deleting its disks with it,
+          # or log the VM as not yet stale. Return nonzero when the VM
+          # could not be processed.
+          delete_vm() {
+            local rg=$1 vm=$2 vm_created=$3
+            local vm_created_epoch data_disk_count i
+            vm_created_epoch=$(date +%s --date="$vm_created") || return 1
+            if (( now_epoch - vm_created_epoch > HOURS_OLD*3600 )); then
+              echo "Deleting Azure VM $vm ($rg) created $vm_created"
+              # Make sure the OS disk and all data disks are deleted
+              # with the VM. Disks default to detach on VM deletion
+              # and would linger as orphaned resources.
+              # This has bitten us before!
+              # https://learn.microsoft.com/en-us/azure/virtual-machines/delete
+              az resource update --ids "$vm" --set properties.storageProfile.osDisk.deleteOption=delete || return 1
+              data_disk_count=$(az vm show --ids "$vm" --query 'length(storageProfile.dataDisks)' -o tsv) || return 1
+              for (( i = 0; i < ${data_disk_count:-0}; i++ )); do
+                az resource update --ids "$vm" --set "properties.storageProfile.dataDisks[$i].deleteOption=delete" || return 1
+              done
+              az vm delete --yes --no-wait --force-deletion=true --ids "$vm" || return 1
+            else
+              echo "Skipping Azure VM $vm ($rg) created $vm_created"
+            fi
+          }
+
+          # Print the creation time of the oldest resource in resource
+          # group $1, or nothing when no resource exposes a creation
+          # time. Return nonzero when the resource list could not be
+          # fetched.
+          oldest_resource_created_time() {
+            local rg=$1
+            local resources_url resources_json created
+            local oldest=""
+            # Resource groups do not expose a creation time of their
+            # own: age the group by the creation time of its oldest
+            # remaining resource. A group holding only stale resources must go.
+            # https://learn.microsoft.com/en-us/rest/api/resources/resources/list-by-resource-group
+            resources_url="https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$rg/resources?api-version=2021-04-01&%24expand=createdTime"
+            # The resource list may be paginated: follow nextLink.
+            while true; do
+              resources_json=$(az rest --method get --url "$resources_url") || return 1
+              while IFS= read -r created; do
+                # A missing creation time must not mask the age of the
+                # resources which do expose one.
+                [ -n "$created" ] && [ "$created" != "null" ] || continue
+                if [ -z "$oldest" ] || [[ "$created" < "$oldest" ]]; then
+                  oldest=$created
+                fi
+              done < <(jq --raw-output '.value[].createdTime' <<< "$resources_json")
+              resources_url=$(jq --raw-output '.nextLink // empty' <<< "$resources_json")
+              [ -n "$resources_url" ] || break
+            done
+            echo "$oldest"
+          }
+
+          # Delete resource group $1, aged by the creation time $2 of
+          # its oldest remaining resource. Return nonzero when the
+          # group could not be processed: the caller warns and moves
+          # on to the next group.
+          delete_rg() {
+            local rg=$1 rg_created=$2
+            local rg_created_epoch
+            rg_created_epoch=$(date +%s --date="$rg_created") || return 1
+            if (( now_epoch - rg_created_epoch > HOURS_OLD*3600 )); then
+              echo "Deleting Azure resource group: $rg"
+              az group delete --yes --no-wait --force-deletion-types Microsoft.Compute/virtualMachines --name "$rg" || return 1
+            fi
           }
 
           # Extract Azure credentials from pycloudlib.toml and login to Azure.
@@ -125,6 +194,8 @@ jobs:
           # Keep the runner's ~/.azure clean: confine az to the temp dir.
           export AZURE_CONFIG_DIR="$RUNNER_TEMP/azure-config"
           az login --service-principal --username "$AZURE_CLIENT_ID" --password "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID" --output none
+          # Confine all client subcommands to only AZURE_SUBSCRIPTION_ID.
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
 
           # Some resource groups are exempt from resource group deletion,
           # but the exemption applies to the group container only: stale
@@ -159,43 +230,10 @@ jobs:
                   warn_skip "failed to fetch the creation time of VM $vm, skipping it"
                   continue
                 }
-                vm_created_epoch=$(date +%s --date="$vm_created") || {
-                  warn_skip "failed to parse the creation time '$vm_created' of VM $vm, skipping it"
-                  continue
-                }
-                if ((now_epoch - vm_created_epoch > HOURS_OLD*3600)); then
-                  echo "Deleting Azure VM $vm ($rg) created $vm_created"
-                  # Make sure the OS disk and all data disks are deleted
-                  # with the VM. Disks default to detach on VM deletion
-                  # and would linger as orphaned resources.
-                  # This has bitten us before!
-                  # https://learn.microsoft.com/en-us/azure/virtual-machines/delete
-                  az resource update --ids "$vm" --set properties.storageProfile.osDisk.deleteOption=delete || {
-                    warn_skip "failed to mark the OS disk of VM $vm for deletion, skipping it"
-                    continue
-                  }
-                  data_disk_count=$(az vm show --ids "$vm" --query 'length(storageProfile.dataDisks)' -o tsv) || {
-                    warn_skip "failed to count the data disks of VM $vm, skipping it"
-                    continue
-                  }
-                  data_disk_count=${data_disk_count:-0}
-                  for ((i = 0; i < data_disk_count; i++)); do
-                    az resource update --ids "$vm" --set "properties.storageProfile.dataDisks[$i].deleteOption=delete" || {
-                      warn_skip "failed to mark data disk $i of VM $vm for deletion, skipping it"
-                      continue 2
-                    }
-                  done
-                  az vm delete --yes --no-wait --force-deletion=true --ids "$vm" || {
-                    warn_skip "failed to delete VM $vm, skipping it"
-                    continue
-                  }
-                else
-                  echo "Skipping Azure VM $vm ($rg) created $vm_created"
-                fi
+                delete_vm "$rg" "$vm" "$vm_created" || warn_skip "failed to clean up VM $vm in resource group $rg"
               done <<< "$vm_list"
             fi
 
-            # Now also delete stale resource groups, but keep some.
             keep_rg=false
             for allowed_rg in "${allowed_rg_prefixes[@]}"; do
               if [[ $rg == $allowed_rg* ]]; then
@@ -205,32 +243,10 @@ jobs:
             done
             $keep_rg && continue
 
-            # Resource groups do not expose a creation time of their
-            # own: age the group by the creation time of its oldest
-            # remaining resource. Stale VMs above were only marked for
-            # deletion (asynchronous), so their createdTime still
-            # counts toward the group's age - which is the desired
-            # behavior: a group holding only stale resources must go.
-            # https://learn.microsoft.com/en-us/rest/api/resources/resources/list-by-resource-group
-            rg_created=""
-            resources_url="https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$rg/resources?api-version=2021-04-01&%24expand=createdTime"
-            while :; do
-              resources_json=$(az rest --method get --url "$resources_url") || {
-                warn_skip "failed to list the resources of resource group $rg, skipping it"
-                continue 2
-              }
-              while IFS= read -r created; do
-                # A missing creation time must not mask the age of the
-                # resources which do expose one.
-                [ -n "$created" ] && [ "$created" != "null" ] || continue
-                if [ -z "$rg_created" ] || [[ "$created" < "$rg_created" ]]; then
-                  rg_created=$created
-                fi
-              done < <(jq --raw-output '.value[].createdTime' <<< "$resources_json")
-              # The resource list may be paginated: follow nextLink.
-              resources_url=$(jq --raw-output '.nextLink // empty' <<< "$resources_json")
-              [ -n "$resources_url" ] || break
-            done
+            rg_created=$(oldest_resource_created_time "$rg") || {
+              warn_skip "failed to list the resources of resource group $rg, skipping it"
+              continue
+            }
             if [ -z "$rg_created" ]; then
               # An empty group may belong to a test that just started
               # (group created, resources not yet deployed): never
@@ -238,19 +254,8 @@ jobs:
               echo "Skipping Azure resource group $rg: no resource creation time to age it by"
               continue
             fi
-            rg_created_epoch=$(date +%s --date="$rg_created") || {
-              warn_skip "failed to parse the creation time '$rg_created' of resource group $rg, skipping it"
-              continue
-            }
-            if ((now_epoch - rg_created_epoch > HOURS_OLD*3600)); then
-              echo "Deleting Azure resource group: $rg"
-              az group delete --yes --no-wait --force-deletion-types Microsoft.Compute/virtualMachines --name "$rg" || {
-                warn_skip "failed to delete resource group $rg"
-              }
-            fi
+            delete_rg "$rg" "$rg_created" || warn_skip "failed to delete stale resource group $rg"
           done
-
-          exit $rc
       - name: Clean pycloudlib
         if: ${{ always() }}
         run: |
