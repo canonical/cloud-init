@@ -222,7 +222,9 @@ def _netdev_info_ifconfig_netbsd(ifconfig_data):
                 addr6 = devs[curdev]["ipv6"][-1]["ip"] + "/" + toks[i + 1]
                 devs[curdev]["ipv6"][-1]["ip"] = addr6
             elif toks[i].startswith("scope:"):
-                devs[curdev]["ipv6"][-1]["scope6"] = toks[i].lstrip("scope:")
+                devs[curdev]["ipv6"][-1]["scope6"] = toks[i].removeprefix(
+                    "scope:"
+                )
             elif toks[i] == "scopeid":
                 res = re.match(r".*<(\S+)>", toks[i + 1])
                 if res:
@@ -258,14 +260,18 @@ def _netdev_info_ifconfig(ifconfig_data):
         for i in range(len(toks)):
             if toks[i] == "inet":  # Create new ipv4 addr entry
                 devs[curdev]["ipv4"].append(
-                    {"ip": toks[i + 1].lstrip("addr:")}
+                    {"ip": toks[i + 1].removeprefix("addr:")}
                 )
             elif toks[i].startswith("bcast:"):
-                devs[curdev]["ipv4"][-1]["bcast"] = toks[i].lstrip("bcast:")
+                devs[curdev]["ipv4"][-1]["bcast"] = toks[i].removeprefix(
+                    "bcast:"
+                )
             elif toks[i] == "broadcast":
                 devs[curdev]["ipv4"][-1]["bcast"] = toks[i + 1]
             elif toks[i].startswith("mask:"):
-                devs[curdev]["ipv4"][-1]["mask"] = toks[i].lstrip("mask:")
+                devs[curdev]["ipv4"][-1]["mask"] = toks[i].removeprefix(
+                    "mask:"
+                )
             elif toks[i] == "netmask":
                 devs[curdev]["ipv4"][-1]["mask"] = toks[i + 1]
             elif toks[i] == "hwaddr" or toks[i] == "ether":
@@ -279,7 +285,9 @@ def _netdev_info_ifconfig(ifconfig_data):
                 addr6 = devs[curdev]["ipv6"][-1]["ip"] + "/" + toks[i + 1]
                 devs[curdev]["ipv6"][-1]["ip"] = addr6
             elif toks[i].startswith("scope:"):
-                devs[curdev]["ipv6"][-1]["scope6"] = toks[i].lstrip("scope:")
+                devs[curdev]["ipv6"][-1]["scope6"] = toks[i].removeprefix(
+                    "scope:"
+                )
             elif toks[i] == "scopeid":
                 res = re.match(r".*<(\S+)>", toks[i + 1])
                 if res:

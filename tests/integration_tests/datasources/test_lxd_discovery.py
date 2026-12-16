@@ -139,7 +139,6 @@ def test_lxd_datasource_discovery(client: IntegrationInstance):
         client.read_from_file("/run/cloud-init/instance-data.json")
     )
     v1 = data["v1"]
-    ds_cfg = data["ds"]
     assert "lxd" == v1["platform"]
     assert "LXD socket API v. 1.0 (/dev/lxd/sock)" == v1["subplatform"]
     ds_cfg = json.loads(client.execute("cloud-init query ds").stdout)

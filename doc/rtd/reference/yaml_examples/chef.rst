@@ -33,6 +33,7 @@ Example 2
           prefork: {maxclients: 100}
           keepalive: false
       install_type: omnibus
+      chef_license_key: <your-chef-license-key>
       node_name: your-node-name
       omnibus_url: https://www.chef.io/chef/install.sh
       omnibus_version: 12.3.0
@@ -50,6 +51,8 @@ Example 2
      ``install_type`` is 'omnibus', pass pinned version string to the install
      script via ``omnibus_version``, and change the url to download via
      ``omnibus_url``.
+   - ``chef_license_key``: Chef license key, needed to download Chef for
+     ``omnibus`` installs, unless ``omnibus_url`` carries a ``license_id``.
    - ``force_install``: (boolean) run ``install_type`` code even if
      ``chef-client`` appears to be already installed.
    - If ``validation_cert``'s value is "system" then it is expected that the

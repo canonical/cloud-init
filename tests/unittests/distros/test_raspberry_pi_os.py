@@ -165,9 +165,8 @@ class TestRaspberryPiOS:
         distro = cls("raspberry-pi-os", {}, None)
         key = "disable_fallback_netcfg"
         expected_log_line = (
-            "Skipping generation of fallback network "
-            "config as per configuration. "
-            "Rely on Raspberry Pi OS's default network configuration."
+            "Skipping generating fallback_config as "
+            "disable_fallback_netcfg is: True"
         )
 
         # The default skips fallback network config when no setting is given.
