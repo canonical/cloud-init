@@ -392,7 +392,7 @@ class TestCLI:
         mocker.patch("cloudinit.cmd.main.socket.os.remove")
         m_subp = mocker.patch(
             "cloudinit.net.subp.subp",
-            side_effect=[init_local_lookup] + [("br-test\n", "")] * 3,
+            side_effect=[init_local_lookup, ("br-test\n", "")],
         )
         seen = []
 
@@ -404,7 +404,7 @@ class TestCLI:
 
         self._call_main(["cloud-init", "--all-stages"])
         assert [[], ["br-test"], ["br-test"], ["br-test"]] == seen
-        assert 4 == m_subp.call_count
+        assert 2 == m_subp.call_count
 
 
 class TestSignalHandling:

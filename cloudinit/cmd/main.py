@@ -1327,7 +1327,7 @@ def main(sysv_args=None):
     return all_stages(parser)
 
 
-def _clear_stage_caches():
+def _clear_boot_stage_caches():
     """Forget lookups that a separate process per stage would not share.
 
     The system can change between stages: Open vSwitch, for example, may
@@ -1359,7 +1359,7 @@ def all_stages(parser):
         # skip re-setting up logger
         args = parser.parse_args(args=["init"])
         args.skip_log_setup = True
-        _clear_stage_caches()
+        _clear_boot_stage_caches()
         # run init stage
         sync.systemd_exit_code = sub_main(args, parser)
 
@@ -1368,7 +1368,6 @@ def all_stages(parser):
         # skip re-setting up logger
         args = parser.parse_args(args=["modules", "--mode=config"])
         args.skip_log_setup = True
-        _clear_stage_caches()
         # run config stage
         sync.systemd_exit_code = sub_main(args, parser)
 
@@ -1377,7 +1376,6 @@ def all_stages(parser):
         # skip re-setting up logger
         args = parser.parse_args(args=["modules", "--mode=final"])
         args.skip_log_setup = True
-        _clear_stage_caches()
         # run final stage
         sync.systemd_exit_code = sub_main(args, parser)
 
