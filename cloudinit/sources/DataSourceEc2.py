@@ -111,8 +111,6 @@ class DataSourceEc2(sources.DataSource):
 
     # API token for accessing the metadata service
     _api_token: Optional[str] = None
-    # Used to cache calculated network cfg v1
-    _network_config: Union[Dict[str, Any], str, None] = sources.UNSET
     _crawled_metadata: Optional[Dict[str, Any]] = None
 
     # Whether we want to get network configuration from the metadata service.
@@ -540,16 +538,12 @@ class DataSourceEc2(sources.DataSource):
                 cfg,
             )
 
-    @property
-    def network_config(self) -> Optional[dict]:
+    def _get_network_config(self) -> Optional[dict]:
         """Return a network config dict for rendering ENI or netplan files."""
-        if self._network_config != sources.UNSET:
-            return self._network_config  # type: ignore[return-value]
-
         if not self.metadata:
-            # this would happen if get_data hadn't been called. leave as UNSET
             LOG.warning(
-                "Unexpected call to network_config when metadata is None."
+                "Unexpected call to network_config when metadata is %s.",
+                self.metadata,
             )
             return None
 
@@ -584,9 +578,7 @@ class DataSourceEc2(sources.DataSource):
                 )
         else:
             LOG.warning("Metadata 'network' key not valid: %s.", net_md)
-        self._network_config = result
-
-        return self._network_config
+        return result
 
     def crawl_metadata(self) -> Dict[str, Any]:
         """Crawl metadata service when available.
