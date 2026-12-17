@@ -39,7 +39,7 @@ DEFAULT_CONFIG = {
     "mode": "auto",
     "devices": ["/"],
     "ignore_growroot_disabled": False,
-    "resize_lv": True,
+    "resize_lv": False,
 }
 
 KEYDATA_PATH = Path("/cc_growpart_keydata")
@@ -440,7 +440,7 @@ def _lvextend_to_free(lv_dev):
         raise
 
 
-def resize_lvm(blockdev, resize_lv: bool = True) -> Tuple[str, str]:
+def resize_lvm(blockdev, resize_lv: bool = False) -> Tuple[str, str]:
     """
     High-level procedure to resize LVM logical volume
     after underlying PVs were expanded:
@@ -456,7 +456,7 @@ def resize_lvm(blockdev, resize_lv: bool = True) -> Tuple[str, str]:
         blockdev: The logical volume device path
         resize_lv: If True, extend the LV to consume all free space in the VG.
                    If False, only resize PVs, leaving LV size unchanged.
-                   Default: True (for backward compatibility).
+                   Default: False.
     """
     LOG.info("starting LVM resize flow for %s", blockdev)
     # Get VG and PV information
@@ -571,7 +571,7 @@ def resize_devices(
     resizer: Resizer,
     devices: List[str],
     distro: Distro,
-    resize_lv: bool = True,
+    resize_lv: bool = False,
 ) -> List[Tuple[str, str, str]]:
     # returns a tuple of tuples containing (entry-in-devices, action, message)
     devices = copy.copy(devices)
@@ -755,7 +755,7 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         LOG.debug("growpart: empty device list")
         return
 
-    resize_lv = util.get_cfg_option_bool(mycfg, "resize_lv", True)
+    resize_lv = util.get_cfg_option_bool(mycfg, "resize_lv", False)
 
     try:
         resizer = resizer_factory(mode, distro=cloud.distro, devices=devices)

@@ -306,7 +306,7 @@ class TestConfig:
                 "auto", distro=freebsd_cloud.distro, devices=["/"]
             )
             rsdevs.assert_called_once_with(
-                myresizer, ["/"], freebsd_cloud.distro, resize_lv=True
+                myresizer, ["/"], freebsd_cloud.distro, resize_lv=False
             )
 
 
@@ -814,7 +814,7 @@ class TestLvmResize:
             mocker.Mock(stdout="", ok=True),  # pvresize pv2
             mocker.Mock(stdout="", ok=True),  # lvextend
         ]
-        cc_growpart.resize_lvm("/dev/mapper/vg0-root")
+        cc_growpart.resize_lvm("/dev/mapper/vg0-root", resize_lv=True)
 
         # Verify calls
         calls = [
@@ -856,7 +856,9 @@ class TestLvmResize:
           - Successfully resized
         """
         self._is_lvm = True
-        info = cc_growpart.resize_devices(self.resizer, ["/"], self.distro)
+        info = cc_growpart.resize_devices(
+            self.resizer, ["/"], self.distro, resize_lv=True
+        )
         # Partition resize result present
         assert len(info) == 2
         assert info[0][0] == "/"
@@ -890,7 +892,9 @@ class TestLvmResize:
         self._is_lvm = True
         self._fail_lvextend = True  # lvextend error
 
-        info = cc_growpart.resize_devices(self.resizer, ["/"], self.distro)
+        info = cc_growpart.resize_devices(
+            self.resizer, ["/"], self.distro, resize_lv=True
+        )
         # LVM failure
         assert any(
             status == cc_growpart.RESIZE.FAILED and "lvextend fail" in msg

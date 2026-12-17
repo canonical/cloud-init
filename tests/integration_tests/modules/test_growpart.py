@@ -110,6 +110,7 @@ class TestGrowPartLVM:
         - mkfs.ext4 /dev/mapper/myvg-lv1
     growpart:
         devices: ["/dev/mapper/myvg-lv1"]
+        resize_lv: true
     """
 
     # Our disk is 50M; with 4MB extents, this will mean 48M for the Logical

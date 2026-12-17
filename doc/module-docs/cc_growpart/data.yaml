@@ -15,12 +15,12 @@ cc_growpart:
     if the ``growpart`` utility has already resized the partition's PV, and
     it also covers PVs whose partition was already grown.
 
-    By default, the module will also extend the logical volume (LV) to consume
-    all free space in the volume group. This behavior can be controlled with
-    the ``resize_lv`` option. When multiple logical volumes exist in the same
-    volume group (e.g., separate LVs for ``/home``, ``/var/log``, etc.),
-    setting ``resize_lv: false`` will preserve free space in the volume group
-    for other LVs.
+    By default, the logical volume (LV) itself is not extended, and the new
+    space is left free in the volume group, for example for other LVs such as
+    ``/home`` or ``/var/log``. Set ``resize_lv: true`` to also extend the LV
+    to consume all free space in the volume group. This is opt-in because the
+    module runs on every boot, so enabling it by default would change existing
+    systems after an upgrade.
 
     The devices on which to run growpart are specified as a list under the
     ``devices`` key.
@@ -58,7 +58,7 @@ cc_growpart:
          mode: auto
          devices: [\"/\"]
          ignore_growroot_disabled: false
-         resize_lv: true
+         resize_lv: false
   examples:
   - comment: |
       Example 1:
