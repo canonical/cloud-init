@@ -92,7 +92,6 @@ class TestConfig:
             "arch",
             "cos",
             "dragonfly",
-            "eurolinux",
             "freebsd",
             "gentoo",
             "miraclelinux",
