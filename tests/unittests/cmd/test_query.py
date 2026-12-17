@@ -106,6 +106,35 @@ class TestQuery:
                 "absent_key",
                 "Undefined instance-data key 'absent_key'\n",
             ),
+            (
+                '{"merged_cfg": "redacted for non-root user"}',
+                "merged_cfg.users",
+                (
+                    "instance-data 'merged_cfg' is redacted for non-root"
+                    " user. Try sudo\n"
+                ),
+            ),
+            (
+                '{"merged_cfg": {"ds": "redacted for non-root user"}}',
+                "merged_cfg.ds.key1.key2",
+                (
+                    "instance-data 'merged_cfg.ds' is redacted for non-root"
+                    " user. Try sudo\n"
+                ),
+            ),
+            (
+                '{"v1": {"cloud-name": "lxd"}}',
+                "v1.cloud_name.absent_leaf",
+                (
+                    "instance-data 'v1.cloud_name' is not a dict, cannot"
+                    " look up 'absent_leaf'\n"
+                ),
+            ),
+            (
+                '{"users": ["default"]}',
+                "users.0",
+                "instance-data 'users' is not a dict, cannot look up '0'\n",
+            ),
         ),
     )
     def test_handle_args_error_on_invalid_varname_paths(
