@@ -418,20 +418,27 @@ def _get_pvs_for_vg(vg_name):
         raise
 
 
-def _get_vg_free_extents(vg_name) -> int:
+def _get_pv_free_extents(pv_dev) -> int:
     """
-    Return the number of free physical extents in a volume group,
-    using `vgs --noheadings -o vg_free_count <vg>`.
+    Return the number of free physical extents on a physical volume,
+    using `pvs --noheadings -o pv_pe_count,pv_pe_alloc_count <pv>`.
     """
     try:
         out = subp.subp(
-            ["vgs", "--noheadings", "-o", "vg_free_count", vg_name]
+            [
+                "pvs",
+                "--noheadings",
+                "-o",
+                "pv_pe_count,pv_pe_alloc_count",
+                pv_dev,
+            ]
         ).stdout
-        free = int(out.strip())
-        LOG.debug("vg %s has %d free extents", vg_name, free)
+        total, alloc = (int(x) for x in out.split())
+        free = total - alloc
+        LOG.debug("pv %s has %d free extents", pv_dev, free)
         return free
     except Exception as e:
-        LOG.warning("failed to get free extents for VG %s: %s", vg_name, e)
+        LOG.warning("failed to get free extents for PV %s: %s", pv_dev, e)
         raise
 
 
@@ -446,36 +453,50 @@ def _pvresize(pv_dev):
         raise
 
 
-def _lvextend_to_free(lv_dev):
-    """Extend the LV to consume all free extents in its VG."""
+def _lvextend_on_pv(lv_dev, pv_dev, extents):
+    """
+    Extend the LV by the given number of extents, allocating them only
+    from pv_dev so that the LV does not start spanning other PVs.
+    """
     try:
-        subp.subp(["lvextend", "-l", "+100%FREE", lv_dev])
-        LOG.info("lvextend +100%%FREE succeeded for %s", lv_dev)
+        subp.subp(["lvextend", "-l", f"+{extents}", lv_dev, pv_dev])
+        LOG.info(
+            "lvextend succeeded for %s (+%d extents on %s)",
+            lv_dev,
+            extents,
+            pv_dev,
+        )
         return True
     except Exception as e:
         LOG.warning("lvextend failed for %s: %s", lv_dev, e)
         raise
 
 
-def resize_lvm(blockdev, resize_lv: bool = False) -> Tuple[str, str]:
+def resize_lvm(blockdev, pv_dev, resize_lv: bool = False) -> Tuple[str, str]:
     """
     High-level procedure to resize LVM logical volume
     after underlying PVs were expanded:
       - find VG for lv (devpath)
       - for each PV in VG: pvresize
-      - optionally lvextend the lv to use free space (if resize_lv=True)
+      - optionally lvextend the lv into the free extents on pv_dev, the PV
+        backing it (if resize_lv=True)
 
     pvresize is always run, even if the partition resizer (e.g. growpart)
     may already have resized the PV. It is idempotent, and it also covers
     the case where the partition was already grown but the PV was not.
 
-    lvextend is only run if the VG has free extents. This module runs on
+    lvextend only allocates from pv_dev. Extending into other PVs in the VG
+    would make the LV span several PVs, which get_underlying_partition()
+    cannot handle, so growpart would fail on every subsequent boot.
+
+    lvextend is only run if pv_dev has free extents. This module runs on
     every boot, and lvextend fails when there is nothing to extend into,
     so after the first successful resize this returns RESIZE.NOCHANGE.
 
     Args:
         blockdev: The logical volume device path
-        resize_lv: If True, extend the LV to consume all free space in the VG.
+        pv_dev: The physical volume backing the logical volume
+        resize_lv: If True, extend the LV into all free extents on pv_dev.
                    If False, only resize PVs, leaving LV size unchanged.
                    Default: False.
     """
@@ -499,15 +520,16 @@ def resize_lvm(blockdev, resize_lv: bool = False) -> Tuple[str, str]:
 
     # extend the LV to use free space (if enabled)
     if resize_lv:
-        if _get_vg_free_extents(vg) == 0:
+        free = _get_pv_free_extents(pv_dev)
+        if free == 0:
             return (
                 RESIZE.NOCHANGE,
                 (
                     f"no change necessary ({blockdev}):"
-                    f" no free extents in VG {vg}"
+                    f" no free extents on PV {pv_dev}"
                 ),
             )
-        _lvextend_to_free(blockdev)
+        _lvextend_on_pv(blockdev, pv_dev, free)
         return (
             RESIZE.CHANGED,
             (
@@ -691,6 +713,7 @@ def resize_devices(
                         # Call the LVM resize procedure
                         status, message = resize_lvm(
                             blockdev,
+                            partition,
                             resize_lv=resize_lv,
                         )
                         info.append(

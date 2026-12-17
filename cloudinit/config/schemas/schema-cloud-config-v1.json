@@ -1706,7 +1706,7 @@
             "resize_lv": {
               "type": "boolean",
               "default": false,
-              "description": "For LVM devices, if ``true``, extend the logical volume to consume all free space in the volume group after resizing physical volumes. If ``false``, only resize physical volumes, leaving the logical volume size unchanged and the new space free in the volume group, for example for other logical volumes such as ``/home`` or ``/var/log``. Default: ``false``."
+              "description": "For LVM devices, if ``true``, extend the logical volume into all free space on the physical volume that backs it, after resizing physical volumes. The logical volume is never extended onto other physical volumes. If ``false``, only resize physical volumes, leaving the logical volume size unchanged and the new space free in the volume group, for example for other logical volumes such as ``/home`` or ``/var/log``. Default: ``false``."
             }
           }
         }
