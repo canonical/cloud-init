@@ -1,6 +1,9 @@
 # Cleanup of stale cloud resources left behind by cloud-init's QA
 # integration tests.
 #
+# Every resource is attempted even when some fail: the script exits
+# nonzero at the end if any resource could not be cleaned up.
+#
 # WARNING: the Azure job deletes every VM older than HOURS_OLD in the
 # subscription and then every resource group older than HOURS_OLD, so
 # the subscription behind the PYCLOUDLIB_TOML_B64 secret must be
@@ -101,9 +104,11 @@ jobs:
           # cleanup pass: warn and skip the offending resource and continue.
 
           # The "::warning::" workflow command surfaces the skip as an
-          # annotation in the job UI instead instead of buried in the log.
-          warn_skip() {
+          # annotation in the job UI instead of buried in the log.
+          failure_count=0
+          record_failure() {
             echo "::warning::$*" >&2
+            failure_count=$((failure_count + 1))
           }
 
           # Delete a single stale VM, force-deleting its disks with it,
@@ -220,17 +225,17 @@ jobs:
             # Fetch the id and the creation time of each VM in a single
             # call to keep the API traffic down.
             vm_list=$(az vm list -g "$rg" --query '[].{id:id, timeCreated:timeCreated}' -o tsv) || {
-              warn_skip "failed to list the VMs in resource group $rg, skipping it"
+              record_failure "failed to list the VMs in resource group $rg, skipping it"
               continue
             }
             if [ -n "$vm_list" ]; then
               while IFS=$'\t' read -r vm vm_created; do
                 [ -n "$vm" ] || continue
                 [ -n "$vm_created" ] || {
-                  warn_skip "failed to fetch the creation time of VM $vm, skipping it"
+                  record_failure "failed to fetch the creation time of VM $vm, skipping it"
                   continue
                 }
-                delete_vm "$rg" "$vm" "$vm_created" || warn_skip "failed to clean up VM $vm in resource group $rg"
+                delete_vm "$rg" "$vm" "$vm_created" || record_failure "failed to clean up VM $vm in resource group $rg"
               done <<< "$vm_list"
             fi
 
@@ -244,7 +249,7 @@ jobs:
             $keep_rg && continue
 
             rg_created=$(oldest_resource_created_time "$rg") || {
-              warn_skip "failed to list the resources of resource group $rg, skipping it"
+              record_failure "failed to list the resources of resource group $rg, skipping it"
               continue
             }
             if [ -z "$rg_created" ]; then
@@ -254,8 +259,16 @@ jobs:
               echo "Skipping Azure resource group $rg: no resource creation time to age it by"
               continue
             fi
-            delete_rg "$rg" "$rg_created" || warn_skip "failed to delete stale resource group $rg"
+            delete_rg "$rg" "$rg_created" || record_failure "failed to delete stale resource group $rg"
           done
+
+          # Fail the run when any resource could not be cleaned up to aid in discovery.
+          # Each failure was already surfaced as a "::warning:" annotation while the
+          # cleanup kept running.
+          if ((failure_count > 0)); then
+            echo "::error::failed to clean up $failure_count resource(s)" >&2
+            exit 1
+          fi
       - name: Clean pycloudlib
         if: ${{ always() }}
         run: |
