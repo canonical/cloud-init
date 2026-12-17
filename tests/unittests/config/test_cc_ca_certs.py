@@ -52,7 +52,7 @@ class TestConfig:
     def test_distro_config(self, distro_name):
         profile = "debian"
         if distro_name in cc_ca_certs.distros:
-            if distro_name in ("aosc", "photon"):
+            if distro_name in ("aosc", "arch", "photon"):
                 profile = distro_name
             elif distro_name in distros.OSFAMILIES["redhat"]:
                 profile = "rhel"
@@ -89,7 +89,6 @@ class TestConfig:
         unsupported_distros = {
             "OpenCloudOS",
             "TencentOS",
-            "arch",
             "cos",
             "dragonfly",
             "eurolinux",
@@ -375,6 +374,7 @@ class TestRemoveDefaultCaCerts:
 
                         if distro_name in [
                             "amazon",
+                            "arch",
                             "azurelinux",
                             "mariner",
                             "photon",
