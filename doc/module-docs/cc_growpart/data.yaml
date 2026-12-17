@@ -9,6 +9,22 @@ cc_growpart:
     on a disk with classic partitioning scheme (MBR, BSD, GPT). LVM, Btrfs and
     ZFS have no such restrictions.
 
+    For LVM devices, the module will resize physical volumes (PVs) after the
+    underlying partition is grown. ``pvresize`` is run on all PVs in the
+    Volume Group, regardless of the resizer used. This is safe to repeat even
+    if the ``growpart`` utility has already resized the partition's PV, and
+    it also covers PVs whose partition was already grown.
+
+    By default, the logical volume (LV) itself is not extended, and the new
+    space is left free in the volume group, for example for other LVs such as
+    ``/home`` or ``/var/log``. Set ``resize_lv: true`` to also extend the LV
+    into all free space on the PV that backs it. This is opt-in because the
+    module runs on every boot, so enabling it by default would change existing
+    systems after an upgrade.
+
+    The LV is only extended into its own PV, never onto other PVs in the
+    Volume Group. LVs that already span multiple PVs are not supported.
+
     The devices on which to run growpart are specified as a list under the
     ``devices`` key.
 
@@ -45,6 +61,7 @@ cc_growpart:
          mode: auto
          devices: [\"/\"]
          ignore_growroot_disabled: false
+         resize_lv: false
   examples:
   - comment: |
       Example 1:

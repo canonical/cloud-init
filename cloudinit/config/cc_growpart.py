@@ -39,6 +39,7 @@ DEFAULT_CONFIG = {
     "mode": "auto",
     "devices": ["/"],
     "ignore_growroot_disabled": False,
+    "resize_lv": False,
 }
 
 KEYDATA_PATH = Path("/cc_growpart_keydata")
@@ -372,6 +373,198 @@ def resize_encrypted(blockdev: str, partition: str) -> Tuple[str, str]:
     )
 
 
+def _get_vg_for_lv(lv_dev):
+    """
+    Return the VG name for a logical volume device,
+    e.g. /dev/mapper/vg-lv or /dev/vg/lv.
+    Uses `lvs --noheadings -o vg_name <lv_dev>`.
+    """
+    try:
+        out = subp.subp(
+            ["lvs", "--noheadings", "-o", "vg_name", lv_dev]
+        ).stdout
+        # lvs often prints whitespace padded output; take last token
+        vg = out.strip().split()[-1]
+        LOG.debug("lv %s belongs to vg %s", lv_dev, vg)
+        return vg
+    except Exception as e:
+        LOG.warning("failed to get VG for %s: %s", lv_dev, e)
+        raise
+
+
+def _get_pvs_for_vg(vg_name):
+    """
+    Return list of PV device paths for a volume group,
+    using `vgs -o pv_name --noheadings --separator ' ' <vg>`.
+    """
+    try:
+        out = subp.subp(
+            [
+                "vgs",
+                "--noheadings",
+                "-o",
+                "pv_name",
+                "--separator",
+                " ",
+                vg_name,
+            ]
+        ).stdout
+        # vgs returns space separated PV names (may include trailing spaces)
+        pvs = [p for p in out.split() if p]
+        LOG.debug("vg %s pvs: %s", vg_name, pvs)
+        return pvs
+    except Exception as e:
+        LOG.warning("failed to list PVs for VG %s: %s", vg_name, e)
+        raise
+
+
+def _get_pv_free_extents(pv_dev) -> int:
+    """
+    Return the number of free physical extents on a physical volume,
+    using `pvs --noheadings -o pv_pe_count,pv_pe_alloc_count <pv>`.
+    """
+    try:
+        out = subp.subp(
+            [
+                "pvs",
+                "--noheadings",
+                "-o",
+                "pv_pe_count,pv_pe_alloc_count",
+                pv_dev,
+            ]
+        ).stdout
+        total, alloc = (int(x) for x in out.split())
+        free = total - alloc
+        LOG.debug("pv %s has %d free extents", pv_dev, free)
+        return free
+    except Exception as e:
+        LOG.warning("failed to get free extents for PV %s: %s", pv_dev, e)
+        raise
+
+
+def _pvresize(pv_dev):
+    """Run pvresize on each PV; idempotent: if it fails log and raise."""
+    try:
+        subp.subp(["pvresize", pv_dev])
+        LOG.info("pvresize succeeded for %s", pv_dev)
+        return True
+    except Exception as e:
+        LOG.warning("pvresize failed for %s: %s", pv_dev, e)
+        raise
+
+
+def _lvextend_on_pv(lv_dev, pv_dev, extents):
+    """
+    Extend the LV by the given number of extents, allocating them only
+    from pv_dev so that the LV does not start spanning other PVs.
+    """
+    try:
+        subp.subp(["lvextend", "-l", f"+{extents}", lv_dev, pv_dev])
+        LOG.info(
+            "lvextend succeeded for %s (+%d extents on %s)",
+            lv_dev,
+            extents,
+            pv_dev,
+        )
+        return True
+    except Exception as e:
+        LOG.warning("lvextend failed for %s: %s", lv_dev, e)
+        raise
+
+
+def resize_lvm(blockdev, pv_dev, resize_lv: bool = False) -> Tuple[str, str]:
+    """
+    High-level procedure to resize LVM logical volume
+    after underlying PVs were expanded:
+      - find VG for lv (devpath)
+      - for each PV in VG: pvresize
+      - optionally lvextend the lv into the free extents on pv_dev, the PV
+        backing it (if resize_lv=True)
+
+    pvresize is always run, even if the partition resizer (e.g. growpart)
+    may already have resized the PV. It is idempotent, and it also covers
+    the case where the partition was already grown but the PV was not.
+
+    lvextend only allocates from pv_dev. Extending into other PVs in the VG
+    would make the LV span several PVs, which get_underlying_partition()
+    cannot handle, so growpart would fail on every subsequent boot.
+
+    lvextend is only run if pv_dev has free extents. This module runs on
+    every boot, and lvextend fails when there is nothing to extend into,
+    so after the first successful resize this returns RESIZE.NOCHANGE.
+
+    Args:
+        blockdev: The logical volume device path
+        pv_dev: The physical volume backing the logical volume
+        resize_lv: If True, extend the LV into all free extents on pv_dev.
+                   If False, only resize PVs, leaving LV size unchanged.
+                   Default: False.
+    """
+    LOG.info("starting LVM resize flow for %s", blockdev)
+    # Get VG and PV information
+    # If these fail, cannot proceed with LVM resize
+    try:
+        vg = _get_vg_for_lv(blockdev)
+        pvs = _get_pvs_for_vg(vg)
+    except Exception as e:
+        raise ResizeFailedException(
+            f"Failed to query LVM information for {blockdev}: {e}. "
+            f"Cannot proceed with LVM resize operations."
+        ) from e
+
+    for pv in pvs:
+        try:
+            _pvresize(pv)
+        except Exception:
+            LOG.warning("pvresize failed for %s, continuing to next PV", pv)
+
+    # extend the LV to use free space (if enabled)
+    if resize_lv:
+        free = _get_pv_free_extents(pv_dev)
+        if free == 0:
+            return (
+                RESIZE.NOCHANGE,
+                (
+                    f"no change necessary ({blockdev}):"
+                    f" no free extents on PV {pv_dev}"
+                ),
+            )
+        _lvextend_on_pv(blockdev, pv_dev, free)
+        return (
+            RESIZE.CHANGED,
+            (
+                f"Successfully resized LVM device '{blockdev}'"
+                " (PV and LV resized)"
+            ),
+        )
+    else:
+        LOG.info(
+            "LV resize disabled for %s; PVs were resized. "
+            "Free space remains available in VG for other LVs.",
+            blockdev,
+        )
+        return (
+            RESIZE.CHANGED,
+            (
+                f"Successfully resized LVM device '{blockdev}'"
+                " (PV resized, LV unchanged)"
+            ),
+        )
+
+
+def is_lvm_device(blockdev) -> bool:
+    """
+    Checks if a given device path points to an LVM device.
+    """
+    try:
+        # Run lsblk to check if the device type is 'lvm'
+        out = subp.subp(["lsblk", "-n", "-o", "TYPE", blockdev]).stdout
+        return out.strip() == "lvm"
+    except Exception as e:
+        LOG.warning("Error checking if device is LVM: %s", e)
+        return False
+
+
 def _call_resizer(
     resizer: Resizer,
     devent: str,
@@ -426,7 +619,10 @@ def _call_resizer(
 
 
 def resize_devices(
-    resizer: Resizer, devices: List[str], distro: Distro
+    resizer: Resizer,
+    devices: List[str],
+    distro: Distro,
+    resize_lv: bool = False,
 ) -> List[Tuple[str, str, str]]:
     # returns a tuple of tuples containing (entry-in-devices, action, message)
     devices = copy.copy(devices)
@@ -506,6 +702,38 @@ def resize_devices(
                             message,
                         )
                     )
+                # If device is lvm
+                elif is_lvm_device(blockdev):
+                    # resize the partition firstly
+                    disk, ptnum = distro.device_part_info(partition)
+                    info += _call_resizer(
+                        resizer, devent, disk, ptnum, partition, fs
+                    )
+                    try:
+                        # Call the LVM resize procedure
+                        status, message = resize_lvm(
+                            blockdev,
+                            partition,
+                            resize_lv=resize_lv,
+                        )
+                        info.append(
+                            (
+                                devent,
+                                status,
+                                message,
+                            )
+                        )
+                    except Exception as e:
+                        info.append(
+                            (
+                                devent,
+                                RESIZE.FAILED,
+                                (
+                                    f"Resizing LVM device ({blockdev}) failed:"
+                                    f" {e}"
+                                ),
+                            )
+                        )
                 else:
                     info.append(
                         (
@@ -513,7 +741,7 @@ def resize_devices(
                             RESIZE.SKIPPED,
                             (
                                 f"Resizing mapped device ({blockdev}) skipped "
-                                "as it is not encrypted."
+                                f"as it is neither encrypted nor lvm."
                             ),
                         )
                     )
@@ -522,7 +750,7 @@ def resize_devices(
                     (
                         devent,
                         RESIZE.FAILED,
-                        f"Resizing encrypted device ({blockdev}) failed: {e}",
+                        f"Resizing device ({blockdev}) failed: {e}",
                     )
                 )
             # At this point, we WON'T resize a non-encrypted mapped device
@@ -579,6 +807,8 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         LOG.debug("growpart: empty device list")
         return
 
+    resize_lv = util.get_cfg_option_bool(mycfg, "resize_lv", False)
+
     try:
         resizer = resizer_factory(mode, distro=cloud.distro, devices=devices)
     except (ValueError, TypeError) as e:
@@ -588,7 +818,9 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         return
 
     with performance.Timed("Resizing devices"):
-        resized = resize_devices(resizer, devices, cloud.distro)
+        resized = resize_devices(
+            resizer, devices, cloud.distro, resize_lv=resize_lv
+        )
     for entry, action, msg in resized:
         if action == RESIZE.CHANGED:
             LOG.info("'%s' resized: %s", entry, msg)
