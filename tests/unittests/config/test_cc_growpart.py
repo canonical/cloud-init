@@ -760,6 +760,8 @@ class TestLvmResize:
             # Simulate lvs, vgs introspection
             if "lvs" in cmdline:
                 return SubpResult("rootvg\n", "")
+            if "vg_free_count" in cmdline:
+                return SubpResult(f"  {self._vg_free}\n", "")
             if "vgs" in cmdline:
                 return SubpResult("/dev/sda2\n", "")
 
@@ -785,6 +787,8 @@ class TestLvmResize:
         # Allow tests to flip failure modes
         self._fail_pvresize = False
         self._fail_lvextend = False
+        # Free extents reported by `vgs -o vg_free_count`
+        self._vg_free = 256
 
         # Provide a mock resizer used by resize_devices()
         self.resizer = mock.Mock()
@@ -794,10 +798,11 @@ class TestLvmResize:
         self.distro.device_part_info = original_device_part_info
         del self._fail_pvresize
         del self._fail_lvextend
+        del self._vg_free
         del self._is_lvm
 
     def test_lvm_resize_flow(self, mocker):
-        # Test that LVM resize runs lvs → vgs → pvresize → lvextend.
+        # Test that LVM resize runs lvs → vgs → pvresize → vgs → lvextend.
         # Patch subp.subp to control command outputs
         m_subp = mocker.patch("cloudinit.config.cc_growpart.subp.subp")
 
@@ -806,12 +811,14 @@ class TestLvmResize:
         # 2. vgs → returns PV list
         # 3. pvresize pv1
         # 4. pvresize pv2
-        # 5. lvextend
+        # 5. vgs → returns free extent count
+        # 6. lvextend
         m_subp.side_effect = [
             mocker.Mock(stdout="vg0\n", ok=True),  # lvs
             mocker.Mock(stdout="/dev/xvda2 /dev/xvdb1\n", ok=True),  # vgs
             mocker.Mock(stdout="", ok=True),  # pvresize pv1
             mocker.Mock(stdout="", ok=True),  # pvresize pv2
+            mocker.Mock(stdout="  256\n", ok=True),  # vgs free count
             mocker.Mock(stdout="", ok=True),  # lvextend
         ]
         cc_growpart.resize_lvm("/dev/mapper/vg0-root", resize_lv=True)
@@ -840,6 +847,7 @@ class TestLvmResize:
             ),
             mocker.call(["pvresize", "/dev/xvda2"]),
             mocker.call(["pvresize", "/dev/xvdb1"]),
+            mocker.call(["vgs", "--noheadings", "-o", "vg_free_count", "vg0"]),
             mocker.call(
                 ["lvextend", "-l", "+100%FREE", "/dev/mapper/vg0-root"]
             ),
@@ -881,6 +889,58 @@ class TestLvmResize:
             "lvextend +100%FREE succeeded for /dev/mapper/rootvg-rootlv"
             in caplog.text
         )
+
+    def _lvextend_calls(self):
+        return [
+            c for c in self.m_subp.call_args_list if c.args[0][0] == "lvextend"
+        ]
+
+    def test_resize_devices_lvm_no_free_extents(self, common_mocks, caplog):
+        """
+        LVM device with resize_lv=True but no free extents in the VG:
+          - lvextend is NOT called (it would fail with exit code 5)
+          - NOCHANGE is reported and nothing is logged at WARNING level
+        """
+        self._is_lvm = True
+        self._vg_free = 0
+
+        info = cc_growpart.resize_devices(
+            self.resizer, ["/"], self.distro, resize_lv=True
+        )
+
+        assert info[1][1] == cc_growpart.RESIZE.NOCHANGE
+        assert "no free extents in VG rootvg" in info[1][2]
+        assert self._lvextend_calls() == []
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+    def test_resize_devices_lvm_subsequent_boot(self, common_mocks, caplog):
+        """
+        The module runs on every boot. After the LV has consumed the free
+        extents on the first boot, the next boot must report NOCHANGE
+        instead of failing in lvextend.
+        """
+        self._is_lvm = True
+        fake_subp = self.m_subp.side_effect
+
+        def consume_free_extents(cmd, *args, **kwargs):
+            result = fake_subp(cmd, *args, **kwargs)
+            if cmd[0] == "lvextend":
+                self._vg_free = 0
+            return result
+
+        self.m_subp.side_effect = consume_free_extents
+
+        first = cc_growpart.resize_devices(
+            self.resizer, ["/"], self.distro, resize_lv=True
+        )
+        second = cc_growpart.resize_devices(
+            self.resizer, ["/"], self.distro, resize_lv=True
+        )
+
+        assert first[1][1] == cc_growpart.RESIZE.CHANGED
+        assert second[1][1] == cc_growpart.RESIZE.NOCHANGE
+        assert len(self._lvextend_calls()) == 1
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     def test_resize_devices_lvm_lvextend_failure(
         self, common_mocks, mocker, caplog
@@ -956,6 +1016,8 @@ class TestLvmResize:
                 return SubpResult("1 dependencies : (sda2)\n", "")
             if "lvs" in cmdline:
                 return SubpResult("rootvg\n", "")
+            if "vg_free_count" in cmdline:
+                return SubpResult(f"  {self._vg_free}\n", "")
             if "vgs" in cmdline:
                 return SubpResult("/dev/sda2\n", "")  # Single PV
             if "pvresize" in cmdline:
@@ -1047,6 +1109,8 @@ class TestLvmResize:
                 return SubpResult("1 dependencies : (sda2)\n", "")
             if "lvs" in cmdline:
                 return SubpResult("rootvg\n", "")
+            if "vg_free_count" in cmdline:
+                return SubpResult(f"  {self._vg_free}\n", "")
             if "vgs" in cmdline:
                 return SubpResult("/dev/sda2 /dev/sdb1\n", "")  # Multiple PVs
             if "pvresize" in cmdline:

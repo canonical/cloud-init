@@ -418,6 +418,23 @@ def _get_pvs_for_vg(vg_name):
         raise
 
 
+def _get_vg_free_extents(vg_name) -> int:
+    """
+    Return the number of free physical extents in a volume group,
+    using `vgs --noheadings -o vg_free_count <vg>`.
+    """
+    try:
+        out = subp.subp(
+            ["vgs", "--noheadings", "-o", "vg_free_count", vg_name]
+        ).stdout
+        free = int(out.strip())
+        LOG.debug("vg %s has %d free extents", vg_name, free)
+        return free
+    except Exception as e:
+        LOG.warning("failed to get free extents for VG %s: %s", vg_name, e)
+        raise
+
+
 def _pvresize(pv_dev):
     """Run pvresize on each PV; idempotent: if it fails log and raise."""
     try:
@@ -452,6 +469,10 @@ def resize_lvm(blockdev, resize_lv: bool = False) -> Tuple[str, str]:
     may already have resized the PV. It is idempotent, and it also covers
     the case where the partition was already grown but the PV was not.
 
+    lvextend is only run if the VG has free extents. This module runs on
+    every boot, and lvextend fails when there is nothing to extend into,
+    so after the first successful resize this returns RESIZE.NOCHANGE.
+
     Args:
         blockdev: The logical volume device path
         resize_lv: If True, extend the LV to consume all free space in the VG.
@@ -478,6 +499,14 @@ def resize_lvm(blockdev, resize_lv: bool = False) -> Tuple[str, str]:
 
     # extend the LV to use free space (if enabled)
     if resize_lv:
+        if _get_vg_free_extents(vg) == 0:
+            return (
+                RESIZE.NOCHANGE,
+                (
+                    f"no change necessary ({blockdev}):"
+                    f" no free extents in VG {vg}"
+                ),
+            )
         _lvextend_to_free(blockdev)
         return (
             RESIZE.CHANGED,
