@@ -67,49 +67,53 @@ class BSDRenderer(renderer.Renderer):
             LOG.info("Configuring interface %s", device_name)
 
             for subnet in interface.get("subnets", []):
-                if subnet.get("type") == "static":
-                    if not subnet.get("netmask"):
+                subnet_type = subnet.get("type")
+                address = subnet.get("address")
+                if subnet_type in ("static", "static6"):
+                    # A v2 config normalizes every address to a "static"
+                    # subnet, so IPv6 addresses are not guaranteed to be
+                    # typed "static6". Detect the address family instead.
+                    if subnet_type == "static6" or net.is_ipv6_address(
+                        address
+                    ):
+                        if not subnet.get("prefix"):
+                            LOG.debug(
+                                "Skipping IP %s, because there is no prefix",
+                                address,
+                            )
+                            continue
                         LOG.debug(
-                            "Skipping IP %s, because there is no netmask",
-                            subnet.get("address"),
+                            "Configuring dev %s with %s / %s",
+                            device_name,
+                            address,
+                            subnet.get("prefix"),
                         )
-                        continue
-                    LOG.debug(
-                        "Configuring dev %s with %s / %s",
-                        device_name,
-                        subnet.get("address"),
-                        subnet.get("netmask"),
-                    )
 
-                    self.interface_configurations[device_name] = {
-                        "address": subnet.get("address"),
-                        "netmask": subnet.get("netmask"),
-                        "mtu": subnet.get("mtu") or interface.get("mtu"),
-                    }
-
-                elif subnet.get("type") == "static6":
-                    if not subnet.get("prefix"):
+                        self.interface_configurations_ipv6[device_name] = {
+                            "address": address,
+                            "prefix": subnet.get("prefix"),
+                            "mtu": subnet.get("mtu") or interface.get("mtu"),
+                        }
+                    else:
+                        if not subnet.get("netmask"):
+                            LOG.debug(
+                                "Skipping IP %s, because there is no netmask",
+                                address,
+                            )
+                            continue
                         LOG.debug(
-                            "Skipping IP %s, because there is no prefix",
-                            subnet.get("address"),
+                            "Configuring dev %s with %s / %s",
+                            device_name,
+                            address,
+                            subnet.get("netmask"),
                         )
-                        continue
-                    LOG.debug(
-                        "Configuring dev %s with %s / %s",
-                        device_name,
-                        subnet.get("address"),
-                        subnet.get("prefix"),
-                    )
 
-                    self.interface_configurations_ipv6[device_name] = {
-                        "address": subnet.get("address"),
-                        "prefix": subnet.get("prefix"),
-                        "mtu": subnet.get("mtu") or interface.get("mtu"),
-                    }
-                elif (
-                    subnet.get("type") == "dhcp"
-                    or subnet.get("type") == "dhcp4"
-                ):
+                        self.interface_configurations[device_name] = {
+                            "address": address,
+                            "netmask": subnet.get("netmask"),
+                            "mtu": subnet.get("mtu") or interface.get("mtu"),
+                        }
+                elif subnet_type in ("dhcp", "dhcp4"):
                     self.interface_configurations[device_name] = "DHCP"
 
     def _route_entries(self, settings: NetworkState) -> None:
@@ -117,23 +121,21 @@ class BSDRenderer(renderer.Renderer):
         for interface in settings.iter_interfaces():
             subnets = interface.get("subnets", [])
             for subnet in subnets:
-                if subnet.get("type") == "static":
+                if subnet.get("type") in ("static", "static6"):
                     gateway = subnet.get("gateway")
-                    if gateway and len(gateway.split(".")) == 4:
-                        routes.append(
-                            {
-                                "network": "0.0.0.0",
-                                "netmask": "0.0.0.0",
-                                "gateway": gateway,
-                            }
-                        )
-                elif subnet.get("type") == "static6":
-                    gateway = subnet.get("gateway")
-                    if gateway and len(gateway.split(":")) > 1:
+                    if gateway and net.is_ipv6_address(gateway):
                         routes.append(
                             {
                                 "network": "::",
                                 "prefix": "0",
+                                "gateway": gateway,
+                            }
+                        )
+                    elif gateway and len(gateway.split(".")) == 4:
+                        routes.append(
+                            {
+                                "network": "0.0.0.0",
+                                "netmask": "0.0.0.0",
                                 "gateway": gateway,
                             }
                         )
