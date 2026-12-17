@@ -100,7 +100,6 @@ class TestConfig:
             "openbsd",
             "openeuler",
             "openmandriva",
-            "suse",
             "virtuozzo",
         }
         missing = known - supported - unsupported_distros
@@ -377,8 +376,16 @@ class TestRemoveDefaultCaCerts:
                             "amazon",
                             "azurelinux",
                             "mariner",
+                            "opensuse",
+                            "opensuse-leap",
+                            "opensuse-microos",
+                            "opensuse-tumbleweed",
                             "photon",
                             "rhel",
+                            "sle_hpc",
+                            "sle-micro",
+                            "sles",
+                            "suse",
                         ]:
                             expected_calls = [
                                 mock.call.delete(conf["ca_cert_path"]),
