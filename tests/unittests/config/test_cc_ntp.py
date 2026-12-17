@@ -16,6 +16,7 @@ from cloudinit.config.schema import (
     get_schema,
     validate_cloudconfig_schema,
 )
+from tests.helpers import cloud_init_project_dir
 from tests.unittests.helpers import skipUnlessJsonSchema
 from tests.unittests.util import get_cloud
 
@@ -541,6 +542,77 @@ class TestNtp:
         m_which.assert_has_calls(expected_calls)
         assert sorted(expected_cfg) == sorted(cfg)
         assert sorted(expected_cfg) == sorted(result)
+
+    def test_amazon_client_configs(self):
+        """Amazon Linux uses chronyd with the shared RHEL chrony template."""
+        assert "amazon" in cc_ntp.distros
+        distro_cfg = cc_ntp.distro_ntp_client_configs("amazon")
+        assert distro_cfg["chrony"] == {
+            "check_exe": "chronyd",
+            "confpath": "/etc/chrony.conf",
+            "packages": ["chrony"],
+            "service_name": "chronyd",
+            "template_name": "chrony.conf.rhel",
+            "template": None,
+        }
+        # The amazon override must not leak into the base chrony config.
+        rhel_chrony = cc_ntp.distro_ntp_client_configs("rhel")["chrony"]
+        assert rhel_chrony["template_name"] == "chrony.conf.{distro}"
+
+    @pytest.mark.parametrize(
+        "installed",
+        [
+            pytest.param(("chronyd",), id="chrony_installed"),
+            pytest.param(
+                ("/lib/systemd/systemd-timesyncd", "ntpd", "ntpdate"),
+                id="other_clients_ignored",
+            ),
+            pytest.param((), id="none_installed"),
+        ],
+    )
+    def test_amazon_auto_selects_chrony(self, mocker, installed):
+        """Amazon Linux auto-selection only considers chrony."""
+        distro = get_cloud("amazon").distro
+        which = mocker.patch.object(
+            cc_ntp.subp, "which", side_effect=lambda exe: exe in installed
+        )
+        result = cc_ntp.select_ntp_client("auto", distro)
+        assert result["service_name"] == "chronyd"
+        assert [c.args[0] for c in which.call_args_list] == ["chronyd"]
+
+    def test_amazon_handler_renders_rhel_chrony_template(
+        self, mocker, paths, tmpdir
+    ):
+        """ntp on Amazon Linux renders chrony.conf.rhel and reloads chronyd."""
+        shutil.copy(
+            os.path.join(
+                cloud_init_project_dir("templates"), "chrony.conf.rhel.tmpl"
+            ),
+            paths.cfgs["templates_dir"],
+        )
+        confpath = os.path.join(tmpdir, "etc/chrony.conf")
+        cfg = {
+            "ntp": {
+                "servers": ["192.168.2.1"],
+                "pools": ["0.mypool.org"],
+                "config": {"confpath": confpath},
+            }
+        }
+        mocker.patch.object(
+            cc_ntp.subp, "which", side_effect=lambda exe: exe == "chronyd"
+        )
+        mocker.patch("cloudinit.config.cc_ntp.util.is_BSD", return_value=False)
+        mycloud = get_cloud("amazon", paths=paths)
+        m_install = mocker.patch.object(mycloud.distro, "install_packages")
+        m_service = mocker.patch.object(mycloud.distro, "manage_service")
+
+        cc_ntp.handle("cc_ntp", cfg, mycloud, [])
+
+        content_lines = util.load_text_file(confpath).splitlines()
+        assert "server 192.168.2.1 iburst" in content_lines
+        assert "pool 0.mypool.org iburst" in content_lines
+        m_install.assert_not_called()
+        m_service.assert_called_once_with("reload", "chronyd")
 
     @mock.patch("cloudinit.config.cc_ntp.subp.which")
     def test_ntp_distro_searches_all_preferred_clients(self, m_which):
