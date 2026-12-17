@@ -8,7 +8,7 @@ import responses
 import yaml
 
 from cloudinit import helpers, settings, url_helper
-from cloudinit.sources import DataSourceMAAS
+from cloudinit.sources import DataSourceMAAS, NetworkConfigSource
 from tests.unittests.helpers import populate_dir
 from tests.unittests.util import MockDistro
 
@@ -270,6 +270,63 @@ class TestMAASDataSource:
         assert (
             "Please wait 1 seconds while we wait to try again" in caplog.text
         )
+
+    def test_maas_network_config_sources_prefer_system_config(self):
+        """MAAS keeps installed-system config ahead of initramfs config."""
+        # This is the precedence used by both MAAS local and network
+        # datasources. It ensures Curtin/system networking is retained before
+        # falling back to initramfs iBFT or kBFT networking.
+        config_sources = DataSourceMAAS.DataSourceMAAS.network_config_sources
+        assert config_sources == (
+            NetworkConfigSource.CMD_LINE,
+            NetworkConfigSource.SYSTEM_CFG,
+            NetworkConfigSource.DS,
+            NetworkConfigSource.INITRAMFS,
+        )
+
+    @mock.patch("cloudinit.sources.DataSourceMAAS.KlibcNetworkConfigSource")
+    @mock.patch(
+        "cloudinit.sources.DataSourceMAAS.DataSourceMAAS._get_data",
+        return_value=True,
+    )
+    def test_maas_local_defers_when_system_network_config_exists(
+        self, m_parent_get_data, m_klibc, tmpdir
+    ):
+        """Defer MAAS local probing when system and initramfs configs exist."""
+        # Simulate initramfs networking being applicable, as for iBFT/iSCSI.
+        m_klibc.return_value.is_applicable.return_value = True
+        ds = DataSourceMAAS.DataSourceMAASLocal(
+            # A top-level network section represents installed-system config,
+            # such as network settings written by Curtin.
+            {"network": {"version": 2, "ethernets": {}}},
+            None,
+            helpers.Paths({"cloud_dir": tmpdir}),
+        )
+
+        # Deferral returns False so the local stage does not wait for metadata,
+        # and it avoids calling DataSourceMAAS._get_data() entirely.
+        assert ds._get_data() is False
+        m_parent_get_data.assert_not_called()
+
+    @mock.patch("cloudinit.sources.DataSourceMAAS.KlibcNetworkConfigSource")
+    @mock.patch(
+        "cloudinit.sources.DataSourceMAAS.DataSourceMAAS._get_data",
+        return_value=True,
+    )
+    def test_maas_local_queries_metadata_without_system_network_config(
+        self, m_parent_get_data, m_klibc, tmpdir
+    ):
+        """Preserve MAAS metadata discovery for initramfs/ephemeral boots."""
+        # Initramfs networking is present, but no authoritative disk/network
+        # configuration identifies this as an installed-system boot.
+        m_klibc.return_value.is_applicable.return_value = True
+        ds = DataSourceMAAS.DataSourceMAASLocal(
+            {}, None, helpers.Paths({"cloud_dir": tmpdir})
+        )
+
+        # The normal MAAS metadata lookup remains enabled for this case.
+        assert ds._get_data() is True
+        m_parent_get_data.assert_called_once_with()
 
 
 @mock.patch("cloudinit.sources.DataSourceMAAS.url_helper.OauthUrlHelper")

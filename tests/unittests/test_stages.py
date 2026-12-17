@@ -739,3 +739,49 @@ class TestInit_InitializeFilesystem:
 )
 def test_strictest_permissions(mode_1, mode_2, expected):
     assert expected == stages.Init._get_strictest_mode(mode_1, mode_2)
+
+
+class TestInit_NetworkConfigOrder:
+    @pytest.fixture(autouse=True)
+    def setup(self, tmpdir):
+        self.tmpdir = tmpdir
+        self.init = stages.Init()
+        self.init._cfg = {
+            "system_info": {
+                "distro": "ubuntu",
+                "paths": {"cloud_dir": self.tmpdir, "run_dir": self.tmpdir},
+            }
+        }
+        tmpdir.mkdir("instance-uuid")
+        sym_link(tmpdir.join("instance-uuid"), tmpdir.join("instance"))
+        self.init.datasource = FakeDataSource(paths=self.init.paths)
+        self._real_is_new_instance = self.init.is_new_instance
+        self.init.is_new_instance = mock.Mock(return_value=True)
+
+    @mock.patch(M_PATH + "cmdline.read_initramfs_config")
+    @mock.patch(M_PATH + "cmdline.read_kernel_cmdline_config")
+    def test__find_networking_config_uses_single_datasource_order_without_ds(
+        self, m_cmdline, m_initramfs
+    ):
+        """Use the sole configured datasource's order if discovery fails."""
+        # Neither source from kernel command line nor initramfs provides a
+        # disabled or present configuration in this test.
+        m_cmdline.return_value = {}
+        m_initramfs.return_value = {"config": ["fake_initramfs"]}
+
+        # Model init-local discovery failing and leaving no datasource object.
+        self.init.datasource = None
+        self.init._cfg = {
+            # MAAS is the sole real datasource; "None" is only the fallback.
+            "datasource_list": ["MAAS", "None"],
+            "system_info": {"paths": {"cloud_dir": self.tmpdir}},
+            # Simulate Curtin's installed-system network configuration.
+            "network": {"config": ["fake_system_config"]},
+        }
+
+        # Although initramfs is available, MAAS ordering prefers SYSTEM_CFG,
+        # so the fallback must return the system config rather than initramfs.
+        assert (
+            {"config": ["fake_system_config"]},
+            NetworkConfigSource.SYSTEM_CFG,
+        ) == self.init._find_networking_config()

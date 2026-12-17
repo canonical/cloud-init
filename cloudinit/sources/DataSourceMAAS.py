@@ -43,6 +43,13 @@ class DataSourceMAAS(sources.DataSource):
     id_hash = None
     _oauth_helper = None
 
+    network_config_sources = (
+        NetworkConfigSource.CMD_LINE,
+        NetworkConfigSource.SYSTEM_CFG,
+        NetworkConfigSource.DS,
+        NetworkConfigSource.INITRAMFS,
+    )
+
     # Setup read_url parameters per get_url_params.
     url_max_wait = 120
     url_timeout = 50
@@ -158,19 +165,29 @@ class DataSourceMAAS(sources.DataSource):
 
 
 class DataSourceMAASLocal(DataSourceMAAS):
-    network_config_sources = (
-        NetworkConfigSource.CMD_LINE,
-        NetworkConfigSource.SYSTEM_CFG,
-        NetworkConfigSource.DS,
-        NetworkConfigSource.INITRAMFS,
-    )
-
     def _get_data(self):
         if not KlibcNetworkConfigSource().is_applicable():
             # We booted from disk. Initramfs didn't bring up a network, so
             # nothing to do. Wait until network timeframe to run _get_data()
             LOG.debug("No initramfs applicable config")
             return False
+
+        if self.sys_cfg.get("network"):
+            # An installed-system network configuration is present, as in
+            # MAAS/Curtin deployments. Initramfs networking is for the iSCSI
+            # SAN or other root-boot path and may not provide MAAS
+            # reachability. A valid MAAS seed directory remains a local data
+            # source and may be read without network reachability.
+            has_seed_data = os.path.isdir(self.seed_dir) and bool(
+                os.listdir(self.seed_dir)
+            )
+            if not has_seed_data:
+                LOG.debug(
+                    "System network config present; deferring MAAS datasource "
+                    "discovery until network stage"
+                )
+                return False
+
         LOG.debug("Found initramfs applicable config")
         return super()._get_data()
 
