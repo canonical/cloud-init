@@ -173,6 +173,10 @@ Example output:
 If additional boot records are detected then they are printed out from oldest
 to newest.
 
+When analyzing incomplete or malformed event streams, events that cannot be
+paired with an open start event are ignored. This allows ``analyze show`` to
+handle logs that begin or end partway through a stage without failing.
+
 :command:`Dump`
 ---------------
 

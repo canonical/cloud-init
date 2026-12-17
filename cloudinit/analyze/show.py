@@ -348,10 +348,9 @@ def generate_records(
     boot_records = []
 
     unprocessed = []
-    for e in range(len(sorted_events)):
-        event = events[e]
+    for e, event in enumerate(sorted_events):
         try:
-            next_evt = events[e + 1]
+            next_evt = sorted_events[e + 1]
         except IndexError:
             next_evt = None
 
@@ -385,6 +384,12 @@ def generate_records(
                 unprocessed.append(event)
                 continue
         else:
+            if not unprocessed:
+                # Event streams may start mid-stage, or contain event types
+                # that never pair with a 'start' event ('failed', 'skip').
+                # There is nothing to close, so ignore the event rather than
+                # raising IndexError on the empty stack.
+                continue
             prev_evt = unprocessed.pop()
             if event_name(event) == event_name(prev_evt):
                 if start_time:
