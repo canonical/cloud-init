@@ -29,7 +29,12 @@ class DataSourceExoscale(sources.DataSource):
 
     url_max_wait = 120
 
-    def __init__(self, sys_cfg: Dict[str, Any], distro: Distro, paths: Paths) -> None:
+    def __init__(
+        self,
+        sys_cfg: Dict[str, Any],
+        distro: Distro,
+        paths: Paths
+    ) -> None:
         super(DataSourceExoscale, self).__init__(sys_cfg, distro, paths)
         LOG.debug("Initializing the Exoscale datasource")
 
