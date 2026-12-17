@@ -31,6 +31,12 @@ meta: MetaSchema = {
 
 LOG = logging.getLogger(__name__)
 
+# A crypt(3) password hash in Modular Crypt Format starts with a $-delimited
+# identifier and optional parameters before the salt and hash, for example
+# $1$salt$hash, $6$salt$hash, $2b$12$saltandhash or $y$j9T$salt$hash.
+# Anything else in a ``chpasswd`` ``list`` entry is a plaintext password.
+HASHED_PASSWORD_PATTERN = re.compile(r"^\$[a-zA-Z0-9_-]+\$[^$]+\$")
+
 
 def get_users_by_type(users_list: list, pw_type: str) -> list:
     """either password or type: RANDOM is required, user is always required"""
@@ -190,12 +196,12 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
         # form of
         #   chpasswd:
         #     list:
-        # N.B. This regex is included in the documentation (i.e. the schema
-        # docstring), so any changes to it should be reflected there.
-        prog = re.compile(r"\$(1|2a|2y|5|6)(\$.+){2}")
         for line in plist:
+            if not line.strip():
+                LOG.debug("Ignoring empty line in chpasswd list.")
+                continue
             u, p = line.split(":", 1)
-            if prog.match(p) is not None and ":" not in p:
+            if HASHED_PASSWORD_PATTERN.match(p) is not None and ":" not in p:
                 hashed_plist_in.append((u, p))
                 hashed_users.append(u)
             else:
