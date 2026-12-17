@@ -10,15 +10,10 @@ cc_growpart:
     ZFS have no such restrictions.
 
     For LVM devices, the module will resize physical volumes (PVs) after the
-    underlying partition is grown. When using the ``growpart`` utility (the
-    default), ``pvresize`` is automatically handled by ``growpart`` itself for
-    the specific partition's PV. However, if a Volume Group spans multiple
-    Physical Volumes, ``growpart`` only resizes the PV corresponding to the
-    resized partition. In this case, cloud-init will detect the multi-PV
-    configuration and resize all PVs in the Volume Group to ensure complete
-    coverage. For single-PV Volume Groups, cloud-init skips ``pvresize`` to
-    avoid duplication. For other resizers (e.g., ``gpart``), cloud-init will
-    always perform ``pvresize`` on all PVs in the Volume Group.
+    underlying partition is grown. ``pvresize`` is run on all PVs in the
+    Volume Group, regardless of the resizer used. This is safe to repeat even
+    if the ``growpart`` utility has already resized the partition's PV, and
+    it also covers PVs whose partition was already grown.
 
     By default, the module will also extend the logical volume (LV) to consume
     all free space in the volume group. This behavior can be controlled with

@@ -930,13 +930,14 @@ class TestLvmResize:
             "Free space remains available in VG for other LVs" in caplog.text
         )
 
-    def test_resize_devices_lvm_with_growpart_single_pv_skips_pvresize(
+    def test_resize_devices_lvm_with_growpart_single_pv_runs_pvresize(
         self, common_mocks, mocker, caplog
     ):
         """
         LVM device with ResizeGrowPart (growpart) and single PV VG:
-          - partition resize succeeds (growpart handles pvresize)
-          - cloud-init skips pvresize (single PV, already done by growpart)
+          - partition resize succeeds
+          - cloud-init still runs pvresize (idempotent, even if growpart
+            already resized the PV)
           - lvextend succeeds
           - Successfully resized
         """
@@ -1008,19 +1009,17 @@ class TestLvmResize:
         assert len(info) == 2
         assert info[0][0] == "/"
         assert info[0][1] == cc_growpart.RESIZE.CHANGED
-        # LVM resize result present - should indicate PV already resized
+        # LVM resize result present
         assert info[1][0] == "/"
         assert info[1][1] == cc_growpart.RESIZE.CHANGED
-        assert "PV already resized" in info[1][2]
-        # Verify pvresize was NOT called by cloud-init (growpart did it)
-        assert "pvresize succeeded" not in caplog.text
+        assert "PV and LV resized" in info[1][2]
+        # Verify pvresize WAS called by cloud-init, even with growpart
+        assert "pvresize succeeded for /dev/sda2" in caplog.text
         # Verify lvextend WAS called
         assert (
             "lvextend +100%FREE succeeded for /dev/mapper/rootvg-rootlv"
             in caplog.text
         )
-        # Verify we detected single PV
-        assert "has single PV, skipping pvresize" in caplog.text
 
     def test_resize_devices_lvm_with_growpart_multi_pv_resizes_all(
         self, common_mocks, mocker, caplog
@@ -1110,8 +1109,6 @@ class TestLvmResize:
         assert len(pvresize_calls) == 2  # Both PVs should be resized
         assert any("/dev/sda2" in str(call) for call in pvresize_calls)
         assert any("/dev/sdb1" in str(call) for call in pvresize_calls)
-        # Verify we detected multi-PV
-        assert "has 2 PVs, resizing all PVs" in caplog.text
         # Verify lvextend WAS called
         assert (
             "lvextend +100%FREE succeeded for /dev/mapper/rootvg-rootlv"
@@ -1137,33 +1134,6 @@ class TestLvmResize:
             call for call in m_subp.call_args_list if "lvextend" in str(call)
         ]
         assert len(lvextend_calls) == 0
-
-    def test_resize_lvm_skip_pvresize(self, mocker):
-        """Test that resize_lvm with skip_pvresize=True skips pvresize."""
-        m_subp = mocker.patch("cloudinit.config.cc_growpart.subp.subp")
-        m_subp.side_effect = [
-            mocker.Mock(stdout="vg0\n", ok=True),  # lvs
-            mocker.Mock(stdout="/dev/xvda2\n", ok=True),  # vgs
-            mocker.Mock(stdout="", ok=True),  # lvextend
-            # Note: no pvresize call expected
-        ]
-        # Use ResizeGrowPart with single PV to trigger skip_pvresize
-        mock_resizer = mocker.Mock(spec=cc_growpart.ResizeGrowPart)
-        status, message = cc_growpart.resize_lvm(
-            "/dev/mapper/vg0-root", resizer=mock_resizer
-        )
-        assert status == cc_growpart.RESIZE.CHANGED
-        assert "PV already resized" in message
-        # Verify pvresize was NOT called
-        pvresize_calls = [
-            call for call in m_subp.call_args_list if "pvresize" in str(call)
-        ]
-        assert len(pvresize_calls) == 0
-        # Verify lvextend WAS called
-        lvextend_calls = [
-            call for call in m_subp.call_args_list if "lvextend" in str(call)
-        ]
-        assert len(lvextend_calls) == 1
 
 
 def simple_device_part_info(devpath):

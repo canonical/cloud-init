@@ -440,26 +440,23 @@ def _lvextend_to_free(lv_dev):
         raise
 
 
-def resize_lvm(
-    blockdev, resize_lv: bool = True, resizer: Optional[Resizer] = None
-) -> Tuple[str, str]:
+def resize_lvm(blockdev, resize_lv: bool = True) -> Tuple[str, str]:
     """
     High-level procedure to resize LVM logical volume
     after underlying PVs were expanded:
       - find VG for lv (devpath)
-      - if resizer is a ResizeGrowPart, skip pvresize if VG has only one PV
-      - for each PV in VG: pvresize (unless skipped)
+      - for each PV in VG: pvresize
       - optionally lvextend the lv to use free space (if resize_lv=True)
+
+    pvresize is always run, even if the partition resizer (e.g. growpart)
+    may already have resized the PV. It is idempotent, and it also covers
+    the case where the partition was already grown but the PV was not.
 
     Args:
         blockdev: The logical volume device path
         resize_lv: If True, extend the LV to consume all free space in the VG.
                    If False, only resize PVs, leaving LV size unchanged.
                    Default: True (for backward compatibility).
-        resizer: The partition resizer instance. If ResizeGrowPart and VG has
-                 single PV, pvresize will be automatically skipped (growpart
-                 already handled it). If None or not ResizeGrowPart, pvresize
-                 will run on all PVs. Default: None.
     """
     LOG.info("starting LVM resize flow for %s", blockdev)
     # Get VG and PV information
@@ -473,63 +470,33 @@ def resize_lvm(
             f"Cannot proceed with LVM resize operations."
         ) from e
 
-    # Determine if we should skip pvresize
-    # (growpart's maybe_lvm_resize only resizes the specific partition's PV,
-    # so for multi-PV VGs we need to resize all PVs)
-    skip_pvresize = False
-    if isinstance(resizer, ResizeGrowPart):
-        if len(pvs) == 1:
-            skip_pvresize = True
-            LOG.debug(
-                "VG %s has single PV, skipping pvresize "
-                "(growpart already handled it)",
-                vg,
-            )
-        else:
-            LOG.info(
-                "VG %s has %d PVs, resizing all PVs "
-                "(growpart only resized the partition's PV)",
-                vg,
-                len(pvs),
-            )
-    # try pvresize for each PV (unless skipped, e.g., growpart already did it)
-    if not skip_pvresize:
-        for pv in pvs:
-            try:
-                _pvresize(pv)
-            except Exception:
-                LOG.warning(
-                    "pvresize failed for %s, continuing to next PV", pv
-                )
-    else:
-        LOG.debug(
-            "Skipping pvresize for %s (already handled by partition resizer)",
-            blockdev,
-        )
+    for pv in pvs:
+        try:
+            _pvresize(pv)
+        except Exception:
+            LOG.warning("pvresize failed for %s, continuing to next PV", pv)
 
     # extend the LV to use free space (if enabled)
     if resize_lv:
         _lvextend_to_free(blockdev)
-        pv_status = (
-            "PV already resized" if skip_pvresize else "PV and LV resized"
-        )
-        return (
-            RESIZE.CHANGED,
-            f"Successfully resized LVM device '{blockdev}' ({pv_status})",
-        )
-    else:
-        LOG.info(
-            "LV resize disabled for %s; %s. "
-            "Free space remains available in VG for other LVs.",
-            blockdev,
-            "PV already resized" if skip_pvresize else "PVs were resized",
-        )
-        pv_status = "PV already resized" if skip_pvresize else "PV resized"
         return (
             RESIZE.CHANGED,
             (
                 f"Successfully resized LVM device '{blockdev}'"
-                f" ({pv_status}, LV unchanged)"
+                " (PV and LV resized)"
+            ),
+        )
+    else:
+        LOG.info(
+            "LV resize disabled for %s; PVs were resized. "
+            "Free space remains available in VG for other LVs.",
+            blockdev,
+        )
+        return (
+            RESIZE.CHANGED,
+            (
+                f"Successfully resized LVM device '{blockdev}'"
+                " (PV resized, LV unchanged)"
             ),
         )
 
@@ -693,12 +660,9 @@ def resize_devices(
                     )
                     try:
                         # Call the LVM resize procedure
-                        # resize_lvm() will automatically determine if pvresize
-                        # should be skipped based on resizer type and PV count
                         status, message = resize_lvm(
                             blockdev,
                             resize_lv=resize_lv,
-                            resizer=resizer,
                         )
                         info.append(
                             (
