@@ -1,8 +1,9 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
-"""Tests for testing reporting and event handling."""
+"""Tests for reporting and event handling."""
 
 import json
+from typing import List
 
 import pytest
 
@@ -14,9 +15,14 @@ from tests.integration_tests.util import (
 )
 
 URL = "http://127.0.0.1:55555"
+OUTPUT_FILE = "/var/tmp/echo_server_output"
+MODULES_CFG = "/etc/cloud/cloud.cfg.d/99_webhook_reporting_test.cfg"
 
 USER_DATA = f"""\
 #cloud-config
+write_files:
+    - path: /test.out
+      content: check
 reporting:
   webserver:
     type: webhook
@@ -26,22 +32,132 @@ reporting:
 
 """
 
+# The reporting event names cloud-init posts for each boot stage are
+# hardcoded in cloudinit/cmd/main.py. Which module events appear
+# depends on the module lists packaged in the image's
+# /etc/cloud/cloud.cfg, which vary per distro and change over time.
+# Pin the module config lists via a cloud.cfg.d drop-in
+# (assets/dropins/99_webhook_reporting_test.cfg) so expected events
+# are a static constant. Keep both in lockstep.
+
+EXPECTED_MODULES = {
+    # cloud_init_modules, run by `cloud-init init`
+    "init-network": ["write-files"],
+    # cloud_config_modules, run by `cloud-init modules --mode=config`
+    "modules-config": ["ssh"],
+    # cloud_final_modules, run by `cloud-init modules --mode=final`
+    "modules-final": ["final-message"],
+}
+
+
+def _wait_for_endpoint(client: IntegrationInstance, timeout: int = 60) -> None:
+    """Block until the echo server accepts TCP connections.
+
+    `systemctl start` returns once the unit's process is spawned, not
+    once the HTTP server has bound its socket. Events posted before the
+    socket is listening fail delivery, and the webhook handler cancels
+    all remaining queued events after repeated delivery failures during
+    a flush (cloudinit/reporting/handlers.py), so events posted by the
+    first stage would silently be lost. Poll the port to guard that race.
+    """
+    result = client.execute(
+        f"timeout {timeout} bash -c "
+        "'until echo > /dev/tcp/127.0.0.1/55555 2>/dev/null; "
+        "do sleep 0.5; done'"
+    )
+    assert result.ok, (
+        f"echo_server did not accept connections within {timeout}s; "
+        "unit status: "
+        f"{client.execute('systemctl status echo_server.service')}"
+    )
+
+
+def _assert_reporting_contract(events: List[dict]) -> None:
+    """Assert the webhook reporter delivered the expected events."""
+    assert events, "no events were posted to the webhook endpoint"
+
+    for event in events:
+        # Every event is a JSON serialized reporting event
+        assert isinstance(event, dict), event
+        assert {
+            "name",
+            "description",
+            "event_type",
+            "origin",
+            "timestamp",
+        } <= set(event), event
+        assert event["event_type"] in ("start", "finish"), event
+        if event["event_type"] == "finish":
+            assert event["result"] in ("SUCCESS", "WARN", "FAIL"), event
+            assert "duration" in event, event
+
+    # Each boot stage posts exactly one finish event, all successful
+    for stage in EXPECTED_MODULES:
+        finishes = [
+            event
+            for event in events
+            if event["name"] == stage and event["event_type"] == "finish"
+        ]
+        assert len(finishes) == 1, f"{stage}: unexpected events: {events}"
+        assert finishes[0]["result"] == "SUCCESS", finishes
+
+    # The datasource is activated exactly once (start + finish) during
+    # `cloud-init init`
+    ds_events = [
+        event
+        for event in events
+        if event["name"] == "init-network/activate-datasource"
+    ]
+    assert len(ds_events) == 2, ds_events
+
+    # Each pinned module ran in its stage, posting paired start + finish
+    # events, all successful, with no additional module events
+    for stage, modules in EXPECTED_MODULES.items():
+        expected = {f"{stage}/config-{module}" for module in modules}
+        starts = {
+            event["name"]
+            for event in events
+            if event["name"].startswith(f"{stage}/config-")
+            and event["event_type"] == "start"
+        }
+        finishes_names = {
+            event["name"]
+            for event in events
+            if event["name"].startswith(f"{stage}/config-")
+            and event["event_type"] == "finish"
+        }
+        assert starts == expected, f"{stage}: unexpected events: {events}"
+        assert (
+            finishes_names == expected
+        ), f"{stage}: unexpected events: {events}"
+        for event in events:
+            if event["name"] in expected and event["event_type"] == "finish":
+                assert event["result"] == "SUCCESS", event
+
 
 @pytest.mark.user_data(USER_DATA)
 def test_webhook_reporting(client: IntegrationInstance):
-    """Test when using webhook reporting that we get expected events.
+    """Test that webhook reporting posts each reporting event as JSON.
 
-    This test setups a simple echo server that prints out POST data out to
-    a file. Ensure that that file contains all of the expected events.
+    A simple echo server records each POST body to a file, one JSON
+    event per line. The config module lists exercised by the stage
+    sequence below are pinned by a cloud.cfg.d drop-in pushed before
+    the stages run, so the expected events are the static set in
+    EXPECTED_MODULES rather than whatever the image's cloud.cfg
+    contains.
     """
     client.push_file(ASSETS_DIR / "echo_server.py", "/var/tmp/echo_server.py")
     client.push_file(
         ASSETS_DIR / "echo_server.service",
         "/etc/systemd/system/echo_server.service",
     )
+    client.push_file(
+        ASSETS_DIR / "dropins/99_webhook_reporting_test.cfg", MODULES_CFG
+    )
     client.execute("cloud-init clean --logs")
     client.execute("systemctl start echo_server.service")
-    # Run through our standard process here. This remove any uncertainty
+    _wait_for_endpoint(client)
+    # Run through cloud-init boot stages here. This removes any uncertainty
     # around messages transmitting during pre-network boot.
     client.execute(
         "cloud-init init --local; "
@@ -53,19 +169,8 @@ def test_webhook_reporting(client: IntegrationInstance):
     verify_clean_log(client.read_from_file("/var/log/cloud-init.log"))
     verify_clean_boot(client)
 
-    server_output = client.read_from_file(
-        "/var/tmp/echo_server_output"
-    ).splitlines()
-    events = [json.loads(line) for line in server_output]
-
-    # Only time this should be less is if we remove modules
-    assert len(events) > 50, events
-
-    # Assert our first and last expected messages exist
-    ds_events = [
-        e for e in events if e["name"] == "init-network/activate-datasource"
+    events = [
+        json.loads(line)
+        for line in client.read_from_file(OUTPUT_FILE).splitlines()
     ]
-    assert len(ds_events) == 2  # 1 for start, 1 for stop
-
-    final_events = [e for e in events if e["name"] == "modules-final"]
-    assert final_events  # 1 for stop and ignore LP: #1992711 for now
+    _assert_reporting_contract(events)
