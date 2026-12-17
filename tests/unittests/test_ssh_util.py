@@ -1,5 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
+import logging
 import os
 import stat
 from functools import partial
@@ -179,6 +180,77 @@ VALID_CONTENT = {
     ),
     "ssh-ed25519": (
         "AAAAC3NzaC1lZDI1NTE5AAAAIFOG6kY7Rf4UtCFvPwKgo/BztXck2xC4a2WyA34XtIwZ"
+    ),
+    "ssh-mldsa44-ed25519-cert": (
+        "AAAAGHNzaC1tbGRzYTQ0LWVkMjU1MTktY2VydAAAACBRiW4oVQ6yLy+m02HwlzM"
+        "ifjARJM7m3hAlAoY5gLwc0gAABUD+MH3xGEelW4WVEYC4Ox/PT5VyUK/0BG7rBH"
+        "etwgcQ7KqkTidsxpr8uXDJmHFdjdhvu4Am7IJ2DN6VNRgh8Fa/lB/aatni7HdI2"
+        "Q82rfNkm194a4NxZFBg49/30Yg6akVl8qzqFzMPGc8EIoMvmeb5BXgdN69g5UGS"
+        "lc2ZJMMTDP0jAE7Rm2W0hJ69bK3Tjdf+FOCP2Qs87hnnirCTZdqCiEV6T/PRS5X"
+        "ZPJbRVzwKLpCgBy6lwYu7TXTfKH6sZAa/0s42SLXWgv8lp8MIQ5zFJTaYoVZkac"
+        "ba5GdKgxDfi/hkocZZUPE4uNU4RWJ+KkxB7n3N+uFfauGLscWsOx00muSFsazTZ"
+        "KHPdIc/qDijUVPOdnYxWWeKFLrlg8ItvX+pYTA0XZRc3sBlRpO5EE1cwbDna1Fq"
+        "uBcoXj2yKvR6RSwZaJApl5v8SA7Lgyas6lktkQ0/0XY9WLDXyqi3A3UWI7dzmdg"
+        "bKsoAYX0QJxNtaxfAODHGHgfULNxpq3cAI0TDgfMJCSXBTbTKAGZcJVPHDY4IsL"
+        "ZYO2qceCbF6KXvAQiff9NRdICxeY6Rs5EDYHyj5+nQNkzyqr5zW4288qrWI4QHe"
+        "u18Zg0qjrl8nLez5sj595B7+1EXL0m1xwhStXROGDJhLMCXYCg41yTN47LrpjE0"
+        "x4nM6JBB7NZaZs/9UIqQEDBCLr+uA3IhxeCaj5Fe5VAnGhPDParSGyLJ0vAQ18g"
+        "mC+5SRykxOItXtyoRBxr0DIY/jstQs5dPG1gWuqCwQDSlnXPUC6jDzOUFqkIKu1"
+        "NsetgTagpJWbZ7SDxWco7ftaHmkkUBNOh77KHSQl6vg27DZ3oK6+vK4P3cBVnkc"
+        "L75C6rpmXh82r1icXJm7VBT+CqGSPDak0mMQn5/QfwdXB4OWisk7E8VCTZOY6sa"
+        "MayPBrFxMgMU/I0ldp08TJk8NTFib5U35utISkrczhm8Ql+CshFQZKnoKM2cxlY"
+        "YvIVeiqLpRZQIQp5cHEM7amNBuIeHz4f9XQJZ+Hf6eLQ6WtIsr9W/DglNOacU3e"
+        "SN6hvxbxr7MmrgFQ9bTrOurTwLxqP4BsJCT7WIadWVJ2HWWcaCaAr9k+Gi9DGUH"
+        "sL9ix6wdTewyMwUP3BwZh1vOvkvU87RaMjgzw3qRqB1j3TMFOScprf5Pq/t5+wm"
+        "iU7cSYM8i55CIyjldksQWoly4v7ilds72DvenJ5yLjIYrdHUL46isBosive8b5c"
+        "f6F8kgIum1MrYbeGL73HBBk/oM8ssitVK0DwLOO7s1UqNqnyq6DVP+Np/n9CdtQ"
+        "ASLIEHSikmo6mvaMzBmGPVxGcSxwAxcwew9qy47dBK88zj7tku9QarC01n9GYYv"
+        "ggfAUlbxhThJukX8yFgAxLVzpCw1pOoTw8J30+AYLAdV7Zy779fCrIUPvikv26a"
+        "Za0cbgQThie+nvg4tKto6NuEg96aeXed144dSBrbetOyxajcDAIymB9RoBxlxnc"
+        "8rXfhyhCbCY+/FryvNAUOkGiLWDUumsyFV3iiwN2wNSi+AoL3/IdZCDHghiuXZ3"
+        "bApASihB1itmsbgFMPKbKztbgKs1Eko1m7AgEJNtnCE/5UtyE300+YZBeLxWTIW"
+        "j30VsxUkmwZAUu7PlfvwMZR9rngWsX0uBX7EoWRG1oane3HwxRwhwlYzcvsR3od"
+        "G+UwGIN5DQCU+/mrN7whag8wSyXCbBea6L7dOKccp/xM2Hy9esecqAgYlV/OZ/b"
+        "rM+33oG8QjSj3vvZh7L684jvZQ15jo0zsS7v0frkM5WZu65prgThLtzAAAAAAAA"
+        "AAAAAAAAEAAAAEdGVzdAAAAAgAAAAEdXNlcgAAAAAAAAAA//////////8AAAAAA"
+        "AAAggAAABVwZXJtaXQtWDExLWZvcndhcmRpbmcAAAAAAAAAF3Blcm1pdC1hZ2Vu"
+        "dC1mb3J3YXJkaW5nAAAAAAAAABZwZXJtaXQtcG9ydC1mb3J3YXJkaW5nAAAAAAA"
+        "AAApwZXJtaXQtcHR5AAAAAAAAAA5wZXJtaXQtdXNlci1yYwAAAAAAAAAAAAAAMw"
+        "AAAAtzc2gtZWQyNTUxOQAAACCPThi1WJYGPl/HZ6QrBidHL66beQT2AZbTsxaZ2"
+        "ju3TgAAAFMAAAALc3NoLWVkMjU1MTkAAABAvg0v9Glje8VJMbsnsy41Vhl9zBUL"
+        "jcx1bT3V8o+LX3nSmZIMlDCdF6K5MqT/tulev/mTTp7975/4qkjJCfpmAw=="
+    ),
+    "ssh-mldsa44-ed25519": (
+        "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"
+        "w"
     ),
     "ssh-rsa-cert-v01@openssh.com": (
         "AAAAHHNzaC1yc2EtY2VydC12MDFAb3BlbnNzaC5jb20AAAAg98LhS2EHxLOWCLo"
@@ -419,6 +491,44 @@ class TestUpdateAuthorizedKeys:
         )
 
         assert expected == found
+
+
+class TestSetupUserKeys:
+    @mock.patch(M_PATH + "util.write_file")
+    @mock.patch(M_PATH + "extract_authorized_keys")
+    def test_warns_on_skipped_keys(
+        self, m_extract, m_write_file, tmp_path, caplog
+    ):
+        """Keys that can't be parsed are skipped with a warning."""
+        m_extract.return_value = (str(tmp_path / "authorized_keys"), [])
+        good = " ".join(
+            ("ssh-mldsa44-ed25519", VALID_CONTENT["ssh-mldsa44-ed25519"])
+        )
+        with_options = " ".join(
+            (
+                'no-pty,command="echo a b"',
+                "ssh-ed25519",
+                VALID_CONTENT["ssh-ed25519"],
+            )
+        )
+        bad = " ".join(("ssh-unknown", VALID_CONTENT["ssh-ed25519"]))
+        bad2 = "ssh-ed25519"
+
+        ssh_util.setup_user_keys(
+            [good, with_options, bad, bad2, "", "  # comment"], "tuser"
+        )
+
+        content = m_write_file.call_args[0][1]
+        assert good in content
+        assert with_options in content
+        assert "ssh-unknown" not in content
+        expected = (
+            "Skipped 2 SSH authorized key(s) for user tuser: unrecognized"
+            " key type or malformed key line"
+        )
+        assert caplog.record_tuples == [
+            ("cloudinit.ssh_util", logging.WARNING, expected)
+        ]
 
 
 @mock.patch(M_PATH + "util.load_text_file")

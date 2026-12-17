@@ -19,20 +19,16 @@ LOG = logging.getLogger(__name__)
 # See: man sshd_config
 DEF_SSHD_CFG = "/etc/ssh/sshd_config"
 
-# this list has been filtered out from keytypes of OpenSSH source
-# openssh-8.3p1/sshkey.c:
-# static const struct keytype keytypes[] = {
-# filter out the keytypes with the sigonly flag, eg:
-# { "rsa-sha2-256", "RSA", NULL, KEY_RSA, 0, 0, 1 },
-# refer to the keytype struct of OpenSSH in the same file, to see
-# if the position of the sigonly flag has been moved.
+# this list has been filtered out from the key types of OpenSSH source
+# (last checked against OpenSSH 10.6): the struct sshkey_impl entries
+# listed in keyimpls[] in sshkey.c, minus those with the sigonly flag set.
 #
 # rsa, ecdsa and ed25519 are added for legacy, as they are valid
 # public keys in some old distros. They can possibly be removed
 # in the future when support for the older distros is dropped
 #
-# When updating the list, also update the _is_printable_key list in
-# cloudinit/config/cc_ssh_authkey_fingerprints.py
+# When updating the list, also update the list in
+# doc/module-docs/cc_ssh/data.yaml
 VALID_KEY_TYPES = (
     "rsa",
     "ecdsa",
@@ -49,6 +45,8 @@ VALID_KEY_TYPES = (
     "sk-ssh-ed25519@openssh.com",
     "ssh-ed25519-cert-v01@openssh.com",
     "ssh-ed25519",
+    "ssh-mldsa44-ed25519-cert",
+    "ssh-mldsa44-ed25519",
     "ssh-rsa-cert-v01@openssh.com",
     "ssh-rsa",
     "ssh-xmss-cert-v01@openssh.com",
@@ -466,8 +464,21 @@ def setup_user_keys(keys, username, options=None):
     # Turn the 'update' keys given into actual entries
     parser = AuthKeyLineParser()
     key_entries = []
+    skipped = 0
     for k in keys:
-        key_entries.append(parser.parse(str(k), options=options))
+        line = str(k)
+        entry = parser.parse(line, options=options)
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and not entry.valid():
+            skipped += 1
+        key_entries.append(entry)
+    if skipped:
+        LOG.warning(
+            "Skipped %d SSH authorized key(s) for user %s: unrecognized key"
+            " type or malformed key line",
+            skipped,
+            username,
+        )
 
     # Extract the old and make the new
     auth_key_fn, auth_key_entries = extract_authorized_keys(username)
