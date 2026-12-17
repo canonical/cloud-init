@@ -11,6 +11,9 @@ cc_ntp:
     A list of NTP pools and NTP servers can be provided under the ``ntp``
     config key.
 
+    On Azure Linux, automatic selection uses ``chrony`` or ``systemd-timesyncd``.
+    To select ``ntp`` or ``ntpdate`` explicitly, install the client first.
+
     If no NTP ``servers`` or ``pools`` are provided, 4 pools will be used
     in the format:
 

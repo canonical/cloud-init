@@ -23,6 +23,7 @@ NETWORK_FILE_HEADER = """\
 class Distro(rhel.Distro):
     def __init__(self, name, cfg, paths):
         super().__init__(name, cfg, paths)
+        self._preferred_ntp_clients = ["chrony", "systemd-timesyncd"]
         self.osfamily = "azurelinux"
 
         self.network_conf_dir = "/etc/systemd/network/"

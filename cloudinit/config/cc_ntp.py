@@ -121,6 +121,16 @@ DISTRO_CLIENT_CONFIG: Dict[str, Dict] = {
     "azurelinux": {
         "chrony": {
             "service_name": "chronyd",
+            "template_name": "chrony.conf.rhel",
+        },
+        "ntp": {
+            "packages": [],
+            "service_name": "ntpd",
+            "template_name": "ntp.conf.rhel",
+        },
+        "ntpdate": {
+            "packages": [],
+            "template_name": "ntp.conf.rhel",
         },
         "systemd-timesyncd": {
             "check_exe": "/usr/lib/systemd/systemd-timesyncd",
@@ -169,6 +179,14 @@ DISTRO_CLIENT_CONFIG: Dict[str, Dict] = {
     "mariner": {
         "chrony": {
             "service_name": "chronyd",
+            "template_name": "chrony.conf.rhel",
+        },
+        "ntp": {
+            "service_name": "ntpd",
+            "template_name": "ntp.conf.rhel",
+        },
+        "ntpdate": {
+            "template_name": "ntp.conf.rhel",
         },
         "systemd-timesyncd": {
             "check_exe": "/usr/lib/systemd/systemd-timesyncd",
@@ -341,14 +359,15 @@ def install_ntp_client(install_func, packages=None, check_exe="ntpd"):
 
     @param install_func: function.  This parameter is invoked with the contents
     of the packages parameter.
-    @param packages: list.  This parameter defaults to ['ntp'].
+    @param packages: Packages to install. An empty list skips installation.
     @param check_exe: string.  The name of a binary that indicates the package
     the specified package is already installed.
     """
     if subp.which(check_exe):
         return
 
-    install_func(packages)
+    if packages:
+        install_func(packages)
 
 
 def rename_ntp_conf(confpath=None):

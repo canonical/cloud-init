@@ -3,19 +3,20 @@ import copy
 import os
 import re
 import shutil
-from os.path import dirname
+from pathlib import Path
 from typing import Any, Dict, List
 from unittest import mock
 
 import pytest
 
-from cloudinit import util
+from cloudinit import distros, util
 from cloudinit.config import cc_ntp
 from cloudinit.config.schema import (
     SchemaValidationError,
     get_schema,
     validate_cloudconfig_schema,
 )
+from tests.helpers import cloud_init_project_dir
 from tests.unittests.helpers import skipUnlessJsonSchema
 from tests.unittests.util import get_cloud
 
@@ -94,13 +95,13 @@ class TestNtp:
 
     @mock.patch("cloudinit.config.cc_ntp.subp")
     def test_ntp_install_no_op_with_empty_pkg_list(self, mock_subp):
-        """ntp_install_client runs install_func with empty list"""
+        """An empty package list must not invoke the package manager."""
         mock_subp.which.return_value = None  # check_exe not found
         install_func = mock.MagicMock()
         cc_ntp.install_ntp_client(
             install_func, packages=[], check_exe="timesyncd"
         )
-        install_func.assert_called_once_with([])
+        install_func.assert_not_called()
 
     def test_ntp_rename_ntp_conf(self, tmpdir):
         """When NTP_CONF exists, rename_ntp moves it."""
@@ -229,11 +230,11 @@ class TestNtp:
     def _get_expected_pools(
         self, pools: List[str], distro, client
     ) -> List[str]:
-        if client == "ntp" and distro == "alpine":
+        if client in ["ntp", "ntpdate"] and distro == "alpine":
             # NTP for Alpine Linux is Busybox's ntp which does not
             # support 'pool' lines in its configuration file.
             expected_pools = []
-        elif client in ["ntp", "chrony"]:
+        elif client in ["ntp", "ntpdate", "chrony"]:
             expected_pools = ["pool {0} iburst".format(pool) for pool in pools]
         elif client == "systemd-timesyncd":
             expected_pools = pools
@@ -245,11 +246,11 @@ class TestNtp:
     def _get_expected_servers(
         self, servers: List[str], distro, client
     ) -> List[str]:
-        if client == "ntp" and distro == "alpine":
+        if client in ["ntp", "ntpdate"] and distro == "alpine":
             # NTP for Alpine Linux is Busybox's ntp which only supports
             # 'server' lines without iburst option.
             expected_servers = ["server {0}".format(srv) for srv in servers]
-        elif client in ["ntp", "chrony"]:
+        elif client in ["ntp", "ntpdate", "chrony"]:
             expected_servers = [
                 "server {0} iburst".format(srv) for srv in servers
             ]
@@ -260,28 +261,118 @@ class TestNtp:
 
         return expected_servers
 
+    def test_supported_distros(self):
+        """Require an NTP support decision for every registered distro.
+
+        A distro omitted from the module skips NTP configuration entirely.
+        Missing templates for individual clients are checked separately.
+        """
+        known = {
+            name for family in distros.OSFAMILIES.values() for name in family
+        }
+        supported = set(cc_ntp.distros)
+        unknown = supported - known
+
+        assert not unknown, f"Unknown NTP distros: {sorted(unknown)}"
+        assert (
+            cc_ntp.meta["distros"] == cc_ntp.distros
+        ), "Module metadata must match cc_ntp.distros"
+
+        # Remove entries when the module gains support for the distro.
+        # https://github.com/canonical/cloud-init/issues/7286
+        unsupported_distros = {
+            "amazon",
+            "arch",
+            "dragonfly",
+            "gentoo",
+            "netbsd",
+            "suse",
+        }
+        missing = known - supported - unsupported_distros
+        assert not missing, f"Evaluate NTP support for: {sorted(missing)}"
+
+        stale = unsupported_distros - (known - supported)
+        assert (
+            not stale
+        ), f"Remove stale entries from unsupported_distros: {sorted(stale)}"
+
+    @pytest.mark.parametrize("client,config", cc_ntp.NTP_CLIENT_CONFIG.items())
+    def test_shipped_templates_are_selected(
+        self, client: str, config: Dict[str, Any]
+    ):
+        """Every shipped client template is selected by a supported distro."""
+        template_dir = Path(cloud_init_project_dir("templates"))
+        pattern = config["template_name"].replace("{distro}", "*")
+        shipped_templates = {
+            path.name for path in template_dir.glob(f"{pattern}.tmpl")
+        }
+        selected_templates = {
+            cc_ntp.distro_ntp_client_configs(distro)[client][
+                "template_name"
+            ].format(distro=distro)
+            + ".tmpl"
+            for distro in cc_ntp.distros
+        }
+
+        assert not shipped_templates - selected_templates, (
+            f"{client} templates not selected by any supported distro: "
+            f"{sorted(shipped_templates - selected_templates)}"
+        )
+
     def test_ntp_handler_real_distro_ntp_templates(self, tmpdir):
         """Test ntp handler renders the shipped distro ntp client templates."""
+        known_missing = {
+            "chrony": [
+                "OpenCloudOS",
+                "TencentOS",
+                "aosc",
+                "eurolinux",
+                "miraclelinux",
+                "openbsd",
+                "openeuler",
+                "openmandriva",
+                "raspberry-pi-os",
+                "virtuozzo",
+            ],
+            "ntp": [
+                "OpenCloudOS",
+                "TencentOS",
+                "aosc",
+                "centos",
+                "cos",
+                "eurolinux",
+                "miraclelinux",
+                "openbsd",
+                "openeuler",
+                "openmandriva",
+                "opensuse-leap",
+                "opensuse-microos",
+                "opensuse-tumbleweed",
+                "raspberry-pi-os",
+                "sle-micro",
+                "sle_hpc",
+                "virtuozzo",
+            ],
+        }
+        known_missing["ntpdate"] = known_missing["ntp"]
         pools = ["0.mycompany.pool.ntp.org", "3.mycompany.pool.ntp.org"]
         servers = ["192.168.23.3", "192.168.23.4"]
-        for client in ["ntp", "systemd-timesyncd", "chrony"]:
+        root_dir = cloud_init_project_dir("templates")
+        for client in ["ntp", "ntpdate", "systemd-timesyncd", "chrony"]:
+            expected_missing = set(known_missing.get(client, ()))
+            missing_templates = set()
             for distro in cc_ntp.distros:
                 distro_cfg = cc_ntp.distro_ntp_client_configs(distro)
                 ntpclient = distro_cfg[client]
                 confpath = os.path.join(tmpdir, ntpclient["confpath"][1:])
                 template = ntpclient.get("template_name")
                 # find sourcetree template file
-                root_dir = (
-                    dirname(dirname(os.path.realpath(util.__file__)))
-                    + "/templates"
-                )
                 source_fn = self._get_template_path(
                     template, distro, templates_dir=root_dir
                 )
                 template_fn = self._get_template_path(template, distro, tmpdir)
-                # don't fail if cloud-init doesn't have a template for
-                # a distro,client pair
                 if not os.path.exists(source_fn):
+                    missing_templates.add(distro)
                     continue
                 # Create a copy in our tmp_dir
                 shutil.copy(source_fn, template_fn)
@@ -293,7 +384,7 @@ class TestNtp:
                     template_fn=template_fn,
                 )
                 content = util.load_text_file(confpath)
-                if client in ["ntp", "chrony"]:
+                if client in ["ntp", "ntpdate", "chrony"]:
                     content_lines = content.splitlines()
                     expected_servers = self._get_expected_servers(
                         servers, distro, client
@@ -331,6 +422,14 @@ class TestNtp:
                         )
                     )
                     assert expected_content == content
+
+            assert missing_templates == expected_missing, (
+                f"{client} missing templates changed; update known_missing: "
+                f"newly missing="
+                f"{sorted(missing_templates - expected_missing)}, "
+                f"no longer missing="
+                f"{sorted(expected_missing - missing_templates)}"
+            )
 
     def test_no_ntpcfg_does_nothing(self, caplog):
         """When no ntp section is defined handler logs a warning and noops."""
@@ -542,6 +641,22 @@ class TestNtp:
         assert sorted(expected_cfg) == sorted(cfg)
         assert sorted(expected_cfg) == sorted(result)
 
+    def test_azurelinux_auto_ignores_legacy_executables(self, mocker):
+        distro = get_cloud("azurelinux").distro
+        which = mocker.patch.object(
+            cc_ntp.subp,
+            "which",
+            side_effect=lambda exe: exe in ("ntpd", "ntpdate"),
+        )
+        assert (
+            cc_ntp.select_ntp_client("auto", distro)["service_name"]
+            == "chronyd"
+        )
+        assert which.call_args_list == [
+            mock.call("chronyd"),
+            mock.call("/usr/lib/systemd/systemd-timesyncd"),
+        ]
+
     @mock.patch("cloudinit.config.cc_ntp.subp.which")
     def test_ntp_distro_searches_all_preferred_clients(self, m_which):
         """Test select_ntp_client search all distro preferred clients"""
@@ -615,6 +730,8 @@ class TestNtp:
             )
             if distro_client_packages is None:
                 m_install.assert_called_with([installed_package])
+            elif not distro_client_packages:
+                m_install.assert_not_called()
             else:
                 m_install.assert_called_with(distro_client_packages)
             m_which.assert_called_with(command)
