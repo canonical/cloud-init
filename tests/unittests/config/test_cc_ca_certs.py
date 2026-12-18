@@ -56,6 +56,9 @@ class TestConfig:
                 profile = distro_name
             elif distro_name in distros.OSFAMILIES["redhat"]:
                 profile = "rhel"
+            elif distro_name == "openeuler":
+                # Own OS family in cloud-init, but RHEL trust-store layout.
+                profile = "rhel"
             elif distro_name in distros.OSFAMILIES["suse"]:
                 profile = "opensuse"
 
@@ -98,7 +101,6 @@ class TestConfig:
             "miraclelinux",
             "netbsd",
             "openbsd",
-            "openeuler",
             "openmandriva",
             "suse",
             "virtuozzo",
@@ -377,6 +379,7 @@ class TestRemoveDefaultCaCerts:
                             "amazon",
                             "azurelinux",
                             "mariner",
+                            "openeuler",
                             "photon",
                             "rhel",
                         ]:
