@@ -1,3 +1,14 @@
+cloud-init (26.2-0ubuntu1~26.04.4) UNRELEASED; urgency=medium
+
+  * Upstream snapshot based on upstream/main at f8677636.
+  * drop the following cherry-picks now included:
+    - d/p/cpick-29d50e12-fix-distros-don-t-blank-password-when-unlock-writes-to
+    - d/p/cpick-feat-sources-redact-ds-key-from-instance-data
+  * d/p/udev-settle-after-mkfs.patch: perform udevadm settle when
+    cloud-init performs disk setup to avoid mount errors: (LP: #2169908)
+
+ -- Nicholas Lindsey <nicholas.lindsey@canonical.com>  Fri, 18 Dec 2026 15:08:54 -0500
+
 cloud-init (26.2-0ubuntu1~26.04.3) resolute; urgency=medium
 
   * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
