@@ -17,7 +17,7 @@ import sys
 from typing import List, Optional
 from urllib.parse import parse_qs, urlparse
 
-from cloudinit import subp, temp_utils, templater, url_helper, util
+from cloudinit import lifecycle, subp, temp_utils, templater, url_helper, util
 from cloudinit.cloud import Cloud
 from cloudinit.config import Config
 from cloudinit.config.schema import MetaSchema
@@ -376,6 +376,11 @@ def install_chef(cloud: Cloud, chef_cfg: dict) -> bool:
     )
     run = util.get_cfg_option_bool(chef_cfg, "exec", default=False)
     if install_type == "gems":
+        lifecycle.deprecate(
+            deprecated="The chef install_type 'gems'",
+            deprecated_version="26.3",
+            extra_message="Use 'packages' or 'omnibus' instead.",
+        )
         # This will install and run the chef-client from gems
         chef_version = util.get_cfg_option_str(chef_cfg, "version", None)
         ruby_version = util.get_cfg_option_str(

@@ -244,6 +244,14 @@ class TestInstallChefOmnibus:
             m_install_omnibus.call_args_list[0][1]["license_key"]
         )
 
+    @pytest.mark.usefixtures("clear_deprecation_log")
+    @mock.patch("cloudinit.config.cc_chef.install_chef_from_gems")
+    def test_install_chef_gems_is_deprecated(self, m_install_gems, caplog):
+        """install_type gems still runs, but logs a deprecation."""
+        assert cc_chef.install_chef(mock.Mock(), {"install_type": "gems"})
+        assert 1 == m_install_gems.call_count
+        assert "The chef install_type 'gems' is deprecated in" in caplog.text
+
 
 @pytest.mark.usefixtures("fake_filesystem")
 class TestChef:
@@ -625,7 +633,15 @@ class TestBootCMDSchema:
                 {"chef": {"install_type": "bogusenum"}},
                 re.escape(
                     "chef.install_type: 'bogusenum' is not one of"
-                    " ['packages', 'gems', 'omnibus']"
+                    " ['packages', 'omnibus']"
+                ),
+            ),
+            (
+                {"chef": {"install_type": "gems"}},
+                re.escape(
+                    "chef.install_type:  Deprecated in version 26.3. The"
+                    " ``gems`` install type is scheduled to be removed in"
+                    " 31.3. Use ``packages`` or ``omnibus`` instead."
                 ),
             ),
             (
@@ -645,6 +661,13 @@ class TestBootCMDSchema:
         schema = get_schema()
         with pytest.raises(SchemaValidationError, match=error_msg):
             validate_cloudconfig_schema(config, schema, strict=True)
+
+    @skipUnlessJsonSchema()
+    @pytest.mark.parametrize("install_type", ["packages", "omnibus"])
+    def test_schema_install_type_valid(self, install_type):
+        validate_cloudconfig_schema(
+            {"chef": {"install_type": install_type}}, get_schema(), strict=True
+        )
 
     @skipUnlessJsonSchema()
     def test_schema_does_not_require_chef_license_key(self):

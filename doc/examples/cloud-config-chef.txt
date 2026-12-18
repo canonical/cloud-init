@@ -56,7 +56,7 @@ chef:
   # Chef license key, needed for omnibus installs (or a license_id in omnibus_url)
   chef_license_key: "<your-chef-license-key>"
 
-  # Valid values are 'gems' and 'packages' and 'omnibus'
+  # Valid values are 'packages' and 'omnibus'
   install_type: "packages"
 
   # Boolean: run 'install_type' code even if chef-client
