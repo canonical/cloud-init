@@ -139,7 +139,7 @@ aliases:
 
 Example output:
 
-.. code-block::
+.. code-block:: text
 
     _beta_keys
     availability_zone
@@ -165,7 +165,7 @@ Here are a few examples of how to query standardized meta-data from clouds:
 
 Example output:
 
-.. code-block::
+.. code-block:: yaml
 
    aws  # or openstack, azure, gce etc.
 
@@ -178,16 +178,15 @@ key for convenience:
 
 Example output:
 
-.. code-block::
+.. code-block:: yaml
 
    aws  # or openstack, azure, gce etc.
 
-One can also query datasource-specific meta-data on EC2, e.g.:
+One can also query datasource-specific meta-data on EC2 as root, e.g.:
 
 .. code-block:: shell-session
 
-   $ cloud-init query ds.meta_data.public_ipv4
-
+   $ sudo cloud-init query ds.meta_data.public_ipv4
 
 .. note::
 
@@ -205,7 +204,7 @@ and region:
 
    $ cloud-init query --format 'custom-{{instance_id}}.{{region}}.{{v1.cloud_name}}.com'
 
-.. code-block::
+.. code-block:: text
 
    custom-i-0e91f69987f37ec74.us-east-2.aws.com
 
@@ -287,7 +286,7 @@ Which shows whether ``cloud-init`` is currently running, done, disabled, or in
 error. Note that the ``extended_status`` key in ``--long`` or ``--format json``
 contains more accurate and complete status information. Example output:
 
-.. code-block::
+.. code-block:: text
 
    status: running
 
@@ -299,7 +298,7 @@ The :command:`--long` option, shown below, provides a more verbose output.
 
 Example output when ``cloud-init`` is running:
 
-.. code-block::
+.. code-block:: text
 
    status: running
    extended_status: running
@@ -311,7 +310,7 @@ Example output when ``cloud-init`` is running:
 
 Example output when ``cloud-init`` is done:
 
-.. code-block::
+.. code-block:: text
 
    status: done
    extended_status: done
@@ -330,7 +329,7 @@ The detailed output can be shown in machine-readable JSON or YAML with the
 
 Which would produce the following example output:
 
-.. code-block::
+.. code-block:: json
 
     {
       "boot_status_code": "enabled-by-generator",
