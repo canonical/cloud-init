@@ -1,3 +1,14 @@
+cloud-init (26.2-0ubuntu3~26.10.3) UNRELEASED; urgency=medium
+
+  * drop the following cherry-picks now included:
+    - d/p/cpick-29d50e12-fix-distros-don-t-blank-password-when-unlock-writes-to
+    - d/p/cpick-feat-sources-redact-ds-key-from-instance-data.patch
+  * refresh patches:
+    - d/p/udev-settle-after-mkfs.patch
+  * Upstream snapshot based on upstream/main at f8677636.
+
+ -- Chad Smith <chad.smith@canonical.com>  Fri, 18 Dec 2026 14:40:14 -0700
+
 cloud-init (26.2-0ubuntu3~26.10.2) stonking; urgency=medium
 
   * SECURITY UPDATE: Redact 'ds' field from cloud-init query and
