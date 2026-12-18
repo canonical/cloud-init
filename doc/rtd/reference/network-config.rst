@@ -104,7 +104,10 @@ and applied to the system.
    default, leaving network unrendered when no other network config is
    provided. If fallback config is still desired, it can be
    enabled by providing ``disable_fallback_netcfg: false`` in
-   :file:`/etc/cloud/cloud.cfg:sys_config` settings.
+   :file:`/etc/cloud/cloud.cfg:system_info` settings.
+   On other distributions, fallback network configuration is enabled by default.
+   It can be disabled by providing ``disable_fallback_netcfg: true``
+   in :file:`/etc/cloud/cloud.cfg:system_info` settings.
 
 Network configuration sources
 =============================
@@ -261,7 +264,7 @@ CLI Interface:
 
 Example output:
 
-.. code-block::
+.. code-block:: yaml
 
    usage: /usr/bin/cloud-init devel net-convert [-h] -p PATH -k {eni,network_data.json,yaml,azure-imds,vmware-imc} -d PATH -D
                                                   {alpine,arch,azurelinux,debian,ubuntu,freebsd,dragonfly,gentoo,cos,netbsd,openbsd,almalinux,amazon,centos,cloudlinux,eurolinux,fedora,mariner,miraclelinux,openmandriva,photon,rhel,rocky,virtuozzo,opensuse,sles,openEuler,raspberry-pi-os}
@@ -292,7 +295,7 @@ Example of converting V2 to sysconfig:
 
 Example output:
 
-.. code-block::
+.. code-block:: text
 
    # Created by cloud-init automatically, do not edit.
    #
@@ -311,7 +314,7 @@ Example output:
    USERCTL=no
 
 
-.. _LXD: https://documentation.ubuntu.com/lxd/en/latest/cloud-init/#how-to-specify-network-configuration-data
+.. _LXD: https://canonical.com/lxd/docs/latest/cloud-init/#how-to-specify-network-configuration-data
 .. _NetworkManager: https://networkmanager.dev
 .. _Netplan: https://netplan.io/
 .. _DigitalOcean JSON meta-data: https://developers.digitalocean.com/documentation/metadata/

@@ -2388,8 +2388,7 @@ USERCTL=no
         entry = {
             "yaml": NETPLAN_DHCP_FALSE,
             "expected_sysconfig": {
-                "ifcfg-ens3": textwrap.dedent(
-                    """\
+                "ifcfg-ens3": textwrap.dedent("""\
                    BOOTPROTO=none
                    DEFROUTE=yes
                    DEVICE=ens3
@@ -2408,8 +2407,7 @@ USERCTL=no
                    ONBOOT=yes
                    TYPE=Ethernet
                    USERCTL=no
-                   """
-                ),
+                   """),
             },
         }
 
@@ -2434,17 +2432,14 @@ USERCTL=no
             },
         }
         expected = {
-            "ifcfg-eno1": textwrap.dedent(
-                """\
+            "ifcfg-eno1": textwrap.dedent("""\
                 BOOTPROTO=none
                 DEVICE=eno1
                 ONBOOT=yes
                 TYPE=Ethernet
                 USERCTL=no
-                """
-            ),
-            "ifcfg-eno1.1000": textwrap.dedent(
-                """\
+                """),
+            "ifcfg-eno1.1000": textwrap.dedent("""\
                 BOOTPROTO=none
                 DEVICE=eno1.1000
                 IPADDR=192.6.1.9
@@ -2454,8 +2449,7 @@ USERCTL=no
                 PHYSDEV=eno1
                 USERCTL=no
                 VLAN=yes
-                """
-            ),
+                """),
         }
         self._compare_files_to_expected(
             expected, self._render_and_read(network_config=v2data)
@@ -2475,8 +2469,7 @@ USERCTL=no
             },
         }
         expected = {
-            "ifcfg-bond0": textwrap.dedent(
-                """\
+            "ifcfg-bond0": textwrap.dedent("""\
                 BONDING_MASTER=yes
                 BONDING_SLAVE0=enp0s0
                 BONDING_SLAVE1=enp0s1
@@ -2488,10 +2481,8 @@ USERCTL=no
                 ONBOOT=yes
                 TYPE=Bond
                 USERCTL=no
-                """
-            ),
-            "ifcfg-enp0s0": textwrap.dedent(
-                """\
+                """),
+            "ifcfg-enp0s0": textwrap.dedent("""\
                 BONDING_MASTER=yes
                 BOOTPROTO=none
                 DEVICE=enp0s0
@@ -2500,10 +2491,8 @@ USERCTL=no
                 SLAVE=yes
                 TYPE=Bond
                 USERCTL=no
-                """
-            ),
-            "ifcfg-enp0s1": textwrap.dedent(
-                """\
+                """),
+            "ifcfg-enp0s1": textwrap.dedent("""\
                 BONDING_MASTER=yes
                 BOOTPROTO=none
                 DEVICE=enp0s1
@@ -2512,8 +2501,7 @@ USERCTL=no
                 SLAVE=yes
                 TYPE=Bond
                 USERCTL=no
-                """
-            ),
+                """),
         }
         self._compare_files_to_expected(
             expected, self._render_and_read(network_config=v2data)
@@ -2533,16 +2521,14 @@ USERCTL=no
         }
         for dhcp_ver in ("dhcp4", "dhcp6"):
             expected = {
-                "ifcfg-eno1": textwrap.dedent(
-                    """\
+                "ifcfg-eno1": textwrap.dedent("""\
                     BOOTPROTO=dhcp
                     DEVICE=eno1
                     HWADDR=07-1c-c6-75-a4-be
                     ONBOOT=yes
                     TYPE=Ethernet
                     USERCTL=no
-                    """
-                ),
+                    """),
             }
             v2data = copy.deepcopy(v2base)
             if dhcp_ver == "dhcp6":
@@ -2611,8 +2597,7 @@ USERCTL=no
         }
 
         expected = {
-            "ifcfg-eth0": textwrap.dedent(
-                """\
+            "ifcfg-eth0": textwrap.dedent("""\
                 # Created by cloud-init automatically, do not edit.
                 #
                 BOOTPROTO=none
@@ -2634,25 +2619,20 @@ USERCTL=no
                 ONBOOT=yes
                 TYPE=Ethernet
                 USERCTL=no
-                """  # noqa: E501
-            ),
-            "route-eth0": textwrap.dedent(
-                """\
+                """),  # noqa: E501
+            "route-eth0": textwrap.dedent("""\
                 # Created by cloud-init automatically, do not edit.
                 #
                 ADDRESS0=10.54.0.1
                 GATEWAY0=0.0.0.0
                 NETMASK0=255.255.255.255
-                """  # noqa: E501
-            ),
-            "route6-eth0": textwrap.dedent(
-                """\
+                """),  # noqa: E501
+            "route6-eth0": textwrap.dedent("""\
                 # Created by cloud-init automatically, do not edit.
                 #
                 2a00:1730:fff9:100::1/128 via ::0  dev eth0
                 ::0/0 via 2a00:1730:fff9:100::1  dev eth0
-                """  # noqa: E501
-            ),
+                """),  # noqa: E501
         }
 
         found = self._render_and_read(network_config=v2_data)
@@ -2946,8 +2926,7 @@ class TestNetworkManagerRendering:
     expected_name = "expected_network_manager"
 
     expected_conf_d = {
-        "30-cloud-init-ip6-addr-gen-mode.conf": textwrap.dedent(
-            """\
+        "30-cloud-init-ip6-addr-gen-mode.conf": textwrap.dedent("""\
                 # This is generated by cloud-init. Do not edit.
                 #
                 [.config]
@@ -2956,8 +2935,7 @@ class TestNetworkManagerRendering:
                   # Select EUI64 to be used if the profile does not specify it.
                   ipv6.addr-gen-mode=0
 
-                """
-        ),
+                """),
     }
 
     @pytest.fixture(autouse=True)
@@ -3027,8 +3005,7 @@ class TestNetworkManagerRendering:
         found = dir2dict(render_dir)
         self._compare_files_to_expected(
             {
-                "cloud-init-eth1000.nmconnection": textwrap.dedent(
-                    """\
+                "cloud-init-eth1000.nmconnection": textwrap.dedent("""\
                 # Generated by cloud-init. Changes will be lost.
 
                 [connection]
@@ -3051,8 +3028,7 @@ class TestNetworkManagerRendering:
                 method=auto
                 may-fail=true
 
-                """
-                ),
+                """),
             },
             self.expected_conf_d,
             found,
@@ -3086,9 +3062,7 @@ class TestNetworkManagerRendering:
         renderer.render_network_state(ns, target=render_dir)
         found = dir2dict(render_dir)
         self._compare_files_to_expected(
-            {
-                "cloud-init-interface0.nmconnection": textwrap.dedent(
-                    """\
+            {"cloud-init-interface0.nmconnection": textwrap.dedent("""\
                 # Generated by cloud-init. Changes will be lost.
 
                 [connection]
@@ -3109,9 +3083,7 @@ class TestNetworkManagerRendering:
                 address1=10.0.2.15/24
                 gateway=10.0.2.2
 
-                """
-                )
-            },
+                """)},
             self.expected_conf_d,
             found,
         )
@@ -3125,8 +3097,7 @@ class TestNetworkManagerRendering:
         found = dir2dict(render_dir)
         self._compare_files_to_expected(
             {
-                "cloud-init-eth0.nmconnection": textwrap.dedent(
-                    """\
+                "cloud-init-eth0.nmconnection": textwrap.dedent("""\
                 # Generated by cloud-init. Changes will be lost.
 
                 [connection]
@@ -3145,8 +3116,7 @@ class TestNetworkManagerRendering:
                 method=auto
                 may-fail=false
 
-                """
-                ),
+                """),
             },
             self.expected_conf_d,
             found,
@@ -3318,16 +3288,14 @@ iface eth0 inet dhcp
         """Network v2 route-metric overrides are preserved in eni output"""
         tmp_dir = self.tmp_dir()
         renderer = eni.Renderer()
-        expected_tmpl = textwrap.dedent(
-            """\
+        expected_tmpl = textwrap.dedent("""\
             auto lo
             iface lo inet loopback
 
             auto eth0
             iface eth0 inet{suffix} dhcp
                 metric 100
-            """
-        )
+            """)
         for dhcp_ver in ("dhcp4", "dhcp6"):
             suffix = "6" if dhcp_ver == "dhcp6" else ""
             dhcp_cfg = {
@@ -3834,8 +3802,7 @@ class TestNetplanNetRendering:
 
 class TestNetplanCleanDefault:
     snapd_known_path = "etc/netplan/00-snapd-config.yaml"
-    snapd_known_content = textwrap.dedent(
-        """\
+    snapd_known_content = textwrap.dedent("""\
         # This is the initial network config.
         # It can be overwritten by cloud-init or console-conf.
         network:
@@ -3849,8 +3816,7 @@ class TestNetplanCleanDefault:
                     match:
                         name: "eth*"
                     dhcp4: true
-        """
-    )
+        """)
     stub_known = {
         "run/systemd/network/10-netplan-all-en.network": "foo-en",
         "run/systemd/network/10-netplan-all-eth.network": "foo-eth",
@@ -4306,15 +4272,13 @@ class TestReadInitramfsConfig:
 
 
 class TestNetplanRoundTrip:
-    NETPLAN_INFO_OUT = textwrap.dedent(
-        """
+    NETPLAN_INFO_OUT = textwrap.dedent("""
     netplan.io:
       features:
         - dhcp-use-domains
         - ipv6-mtu
       website: https://netplan.io/
-    """
-    )
+    """)
 
     @pytest.fixture(autouse=True)
     def setup(self, tmpdir_factory, mocker):
@@ -4625,22 +4589,38 @@ class TestEniRoundTrip:
             "iface eth0 inet static",
             "    address 172.23.31.42/26",
             "    gateway 172.23.31.2",
-            "post-up ip route add 10.0.0.0/12 via "
-            "172.23.31.1 metric 0 || true",
-            "pre-down ip route del 10.0.0.0/12 via "
-            "172.23.31.1 metric 0 || true",
-            "post-up ip route add 192.168.2.0/16 via "
-            "172.23.31.1 metric 0 || true",
-            "pre-down ip route del 192.168.2.0/16 via "
-            "172.23.31.1 metric 0 || true",
-            "post-up ip route add 10.0.200.0/16 via "
-            "172.23.31.1 metric 1 || true",
-            "pre-down ip route del 10.0.200.0/16 via "
-            "172.23.31.1 metric 1 || true",
-            "post-up ip route add 10.0.0.100/32 via "
-            "172.23.31.1 metric 1 || true",
-            "pre-down ip route del 10.0.0.100/32 via "
-            "172.23.31.1 metric 1 || true",
+            (
+                "post-up ip route add 10.0.0.0/12 via "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "pre-down ip route del 10.0.0.0/12 via "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "post-up ip route add 192.168.2.0/16 via "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "pre-down ip route del 192.168.2.0/16 via "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "post-up ip route add 10.0.200.0/16 via "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "pre-down ip route del 10.0.200.0/16 via "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "post-up ip route add 10.0.0.100/32 via "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "pre-down ip route del 10.0.0.100/32 via "
+                "172.23.31.1 metric 1 || true"
+            ),
         ]
         found = files["/etc/network/interfaces"].splitlines()
 
@@ -4703,22 +4683,38 @@ class TestEniRoundTrip:
             "iface eth0 inet static",
             "    address 172.23.31.42/26",
             "    gateway 172.23.31.2",
-            "post-up route add -net 10.0.0.0/12 gw "
-            "172.23.31.1 metric 0 || true",
-            "pre-down route del -net 10.0.0.0/12 gw "
-            "172.23.31.1 metric 0 || true",
-            "post-up route add -net 192.168.2.0/16 gw "
-            "172.23.31.1 metric 0 || true",
-            "pre-down route del -net 192.168.2.0/16 gw "
-            "172.23.31.1 metric 0 || true",
-            "post-up route add -net 10.0.200.0/16 gw "
-            "172.23.31.1 metric 1 || true",
-            "pre-down route del -net 10.0.200.0/16 gw "
-            "172.23.31.1 metric 1 || true",
-            "post-up route add -host 10.0.0.100/32 gw "
-            "172.23.31.1 metric 1 || true",
-            "pre-down route del -host 10.0.0.100/32 gw "
-            "172.23.31.1 metric 1 || true",
+            (
+                "post-up route add -net 10.0.0.0/12 gw "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "pre-down route del -net 10.0.0.0/12 gw "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "post-up route add -net 192.168.2.0/16 gw "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "pre-down route del -net 192.168.2.0/16 gw "
+                "172.23.31.1 metric 0 || true"
+            ),
+            (
+                "post-up route add -net 10.0.200.0/16 gw "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "pre-down route del -net 10.0.200.0/16 gw "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "post-up route add -host 10.0.0.100/32 gw "
+                "172.23.31.1 metric 1 || true"
+            ),
+            (
+                "pre-down route del -host 10.0.0.100/32 gw "
+                "172.23.31.1 metric 1 || true"
+            ),
         ]
         found = files["/etc/network/interfaces"].splitlines()
 
@@ -4779,26 +4775,46 @@ class TestEniRoundTrip:
             "    address fd00::12/64",
             "    dns-nameservers fd00:2::15",
             "    gateway fd00::1",
-            "    post-up ip -family inet6 route add fd00:12::/32 via fd00::2 "
-            "|| true",
-            "    pre-down ip -family inet6 route del fd00:12::/32 via fd00::2 "
-            "|| true",
-            "    post-up ip -family inet6 route add fd00:14::/64 via fd00::3 "
-            "|| true",
-            "    pre-down ip -family inet6 route del fd00:14::/64 via fd00::3 "
-            "|| true",
-            "    post-up ip -family inet6 route add fe00:14::/48 via "
-            "fe00::4 metric 500 || true",
-            "    pre-down ip -family inet6 route del fe00:14::/48 via "
-            "fe00::4 metric 500 || true",
-            "    post-up ip route add 192.168.23.0/24 via "
-            "192.168.23.1 metric 999 || true",
-            "    pre-down ip route del 192.168.23.0/24 via "
-            "192.168.23.1 metric 999 || true",
-            "    post-up ip route add 10.23.23.0/24 via "
-            "10.23.23.2 metric 300 || true",
-            "    pre-down ip route del 10.23.23.0/24 via "
-            "10.23.23.2 metric 300 || true",
+            (
+                "    post-up ip -family inet6 route add fd00:12::/32 via"
+                " fd00::2 || true"
+            ),
+            (
+                "    pre-down ip -family inet6 route del fd00:12::/32 via"
+                " fd00::2 || true"
+            ),
+            (
+                "    post-up ip -family inet6 route add fd00:14::/64 via"
+                " fd00::3 || true"
+            ),
+            (
+                "    pre-down ip -family inet6 route del fd00:14::/64 via"
+                " fd00::3 || true"
+            ),
+            (
+                "    post-up ip -family inet6 route add fe00:14::/48 via "
+                "fe00::4 metric 500 || true"
+            ),
+            (
+                "    pre-down ip -family inet6 route del fe00:14::/48 via "
+                "fe00::4 metric 500 || true"
+            ),
+            (
+                "    post-up ip route add 192.168.23.0/24 via "
+                "192.168.23.1 metric 999 || true"
+            ),
+            (
+                "    pre-down ip route del 192.168.23.0/24 via "
+                "192.168.23.1 metric 999 || true"
+            ),
+            (
+                "    post-up ip route add 10.23.23.0/24 via "
+                "10.23.23.2 metric 300 || true"
+            ),
+            (
+                "    pre-down ip route del 10.23.23.0/24 via "
+                "10.23.23.2 metric 300 || true"
+            ),
         ]
         found = files["/etc/network/interfaces"].splitlines()
 
@@ -4863,18 +4879,30 @@ class TestEniRoundTrip:
             "    pre-down route del -A inet6 fd00:12::/32 gw fd00::2 || true",
             "    post-up route add -A inet6 fd00:14::/64 gw fd00::3 || true",
             "    pre-down route del -A inet6 fd00:14::/64 gw fd00::3 || true",
-            "    post-up route add -A inet6 fe00:14::/48 gw "
-            "fe00::4 metric 500 || true",
-            "    pre-down route del -A inet6 fe00:14::/48 gw "
-            "fe00::4 metric 500 || true",
-            "    post-up route add -net 192.168.23.0/24 gw "
-            "192.168.23.1 metric 999 || true",
-            "    pre-down route del -net 192.168.23.0/24 gw "
-            "192.168.23.1 metric 999 || true",
-            "    post-up route add -net 10.23.23.0/24 gw "
-            "10.23.23.2 metric 300 || true",
-            "    pre-down route del -net 10.23.23.0/24 gw "
-            "10.23.23.2 metric 300 || true",
+            (
+                "    post-up route add -A inet6 fe00:14::/48 gw "
+                "fe00::4 metric 500 || true"
+            ),
+            (
+                "    pre-down route del -A inet6 fe00:14::/48 gw "
+                "fe00::4 metric 500 || true"
+            ),
+            (
+                "    post-up route add -net 192.168.23.0/24 gw "
+                "192.168.23.1 metric 999 || true"
+            ),
+            (
+                "    pre-down route del -net 192.168.23.0/24 gw "
+                "192.168.23.1 metric 999 || true"
+            ),
+            (
+                "    post-up route add -net 10.23.23.0/24 gw "
+                "10.23.23.2 metric 300 || true"
+            ),
+            (
+                "    pre-down route del -net 10.23.23.0/24 gw "
+                "10.23.23.2 metric 300 || true"
+            ),
         ]
         found = files["/etc/network/interfaces"].splitlines()
 
@@ -4940,14 +4968,12 @@ class TestNetworkdNetRendering:
         actual = self.create_conf_dict(contents)
         print(actual)
 
-        expected = textwrap.dedent(
-            """\
+        expected = textwrap.dedent("""\
             [Match]
             Name=eth1000
             MACAddress=07-1c-c6-75-a4-be
             [Network]
-            DHCP=yes"""
-        ).rstrip(" ")
+            DHCP=yes""").rstrip(" ")
 
         expected = self.create_conf_dict(expected.splitlines())
 
@@ -5171,7 +5197,7 @@ class TestRenderersSelect:
         m_network_manager_avail.return_value = network_manager  # NM presence
         m_networkd_avail.return_value = networkd  # networkd presence
         if isinstance(renderer_selected, str):
-            (renderer_name, _rnd_class) = renderers.select(
+            renderer_name, _rnd_class = renderers.select(
                 priority=renderers.DEFAULT_PRIORITY
             )
             assert renderer_selected == renderer_name
@@ -5438,6 +5464,19 @@ class TestInterfaceHasOwnMac:
         m_read_sys_net_int.return_value = 2
         assert not interface_has_own_mac("eth0")
 
+    @pytest.mark.parametrize(
+        "driver,expected",
+        (("r8152", True), ("virtio_net", False), (None, False)),
+    )
+    @mock.patch("cloudinit.net.device_driver")
+    @mock.patch("cloudinit.net.read_sys_net_int", return_value=2)
+    def test_stolen_mac_allowed_only_for_r8152(
+        self, _m_read_sys_net_int, m_device_driver, driver, expected
+    ):
+        """r8152 reports a stolen mac for MAC pass-thru. See GH-6110."""
+        m_device_driver.return_value = driver
+        assert interface_has_own_mac("eth0") is expected
+
 
 @mock.patch(
     "cloudinit.net.is_openvswitch_internal_interface",
@@ -5521,7 +5560,10 @@ class TestGetInterfacesByMac:
         return name in self.data["vlans"]
 
     def _se_interface_has_own_mac(self, name):
-        return name in self.data["own_macs"]
+        return (
+            name in self.data["own_macs"]
+            or self.data["drivers"].get(name) == "r8152"
+        )
 
     def _se_get_ib_interface_hwaddr(self, name, ethernet_format):
         ib_hwaddr = self.data.get("ib_hwaddr", {})
@@ -5645,6 +5687,175 @@ class TestGetInterfacesByMac:
         }
         assert expected == result
 
+    def test_r8152_passthru_mac_is_included(self, mocks):
+        """An onboard NIC keeps its own MAC while a r8152 dock/USB NIC is
+        assigned a pass-thru (stolen) MAC of [onboard]+1.  The two do not
+        collide, so both must be enumerated.  See GH-6110."""
+        onboard_mac = "aa:aa:aa:aa:aa:10"
+        passthru_mac = "aa:aa:aa:aa:aa:11"  # [onboard_mac] + 1
+        self.data["macs"]["onboard0"] = onboard_mac
+        self.data["macs"]["usb0"] = passthru_mac
+        self.data["devices"].update({"onboard0", "usb0"})
+        self.data["own_macs"].append("onboard0")
+        self.data["drivers"]["usb0"] = "r8152"
+        # usb0 uses a pass-thru MAC and is intentionally NOT in own_macs
+        ret = net.get_interfaces_by_mac()
+        assert ret[onboard_mac] == "onboard0"
+        assert ret[passthru_mac] == "usb0"
+
+    def test_non_r8152_stolen_mac_is_excluded(self, mocks):
+        """A stolen MAC from any driver other than r8152 keeps the previous
+        behaviour and is excluded from the mapping."""
+        stolen_mac = "aa:aa:aa:aa:aa:20"
+        self.data["macs"]["inherit0"] = stolen_mac
+        self.data["devices"].add("inherit0")
+        self.data["drivers"]["inherit0"] = "some_virt_driver"
+        # inherit0 has a stolen mac (intentionally NOT in own_macs)
+        ret = net.get_interfaces_by_mac()
+        assert stolen_mac not in ret
+
+    def test_r8152_duplicate_passthru_macs_prefer_connected(self, mocks):
+        """Multiple Dell USB NICs are all assigned the same [mac]+1 pass-thru
+        address.  When they collide, prefer the interface that is connected
+        (has carrier), regardless of enumeration order."""
+        dup_mac = "aa:aa:aa:aa:aa:30"
+        self.data["macs"]["usb0"] = dup_mac
+        self.data["macs"]["usb1"] = dup_mac
+        self.data["drivers"]["usb0"] = "r8152"
+        self.data["drivers"]["usb1"] = "r8152"
+        # Enumerate the connected NIC (usb1) FIRST, and make it lexically
+        # greater, so a lexical tiebreak alone would wrongly pick usb0.
+        # The connected NIC must still win.
+        self.data["devices"] = ["usb1", "usb0"]
+        carrier = {"usb0": 0, "usb1": 1}
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+        # Check the reverse order, to prove the result is stable regardless of
+        # enumeration order.
+        self.data["devices"] = ["usb0", "usb1"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+    def test_r8152_duplicate_passthru_macs_none_connected_prefers_lexical(
+        self, mocks
+    ):
+        """When multiple r8152 pass-thru NICs share a MAC and none are
+        connected, fall back to a deterministic choice (the lexically smallest
+        name) so the result is stable across enumeration order."""
+        dup_mac = "aa:aa:aa:aa:aa:31"
+        self.data["macs"]["usb2"] = dup_mac
+        self.data["macs"]["usb1"] = dup_mac
+        self.data["drivers"]["usb2"] = "r8152"
+        self.data["drivers"]["usb1"] = "r8152"
+        # Enumerate the lexically-greater NIC (usb2) first to prove the choice
+        # does not depend on order; neither is connected.
+        self.data["devices"] = ["usb2", "usb1"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: 0,
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+        # Check the reverse order, to prove the result is stable regardless of
+        # enumeration order.
+        self.data["devices"] = ["usb1", "usb2"]
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: 0,
+        ):
+            ret = net.get_interfaces_by_mac()
+        assert ret[dup_mac] == "usb1"
+
+    @pytest.mark.parametrize(
+        "devices",
+        (
+            pytest.param(["dock0", "onboard0"], id="r8152_first"),
+            pytest.param(["onboard0", "dock0"], id="non_r8152_first"),
+        ),
+    )
+    @pytest.mark.parametrize(
+        "dock_carrier,onboard_carrier",
+        (
+            pytest.param(1, 0, id="only_dock_connected"),
+            pytest.param(1, 1, id="both_connected"),
+            pytest.param(0, 0, id="none_connected"),
+        ),
+    )
+    def test_r8152_passthru_mac_collides_with_non_r8152(
+        self, mocks, devices, dock_carrier, onboard_carrier
+    ):
+        """An r8152 pass-thru NIC sharing a MAC with a non-r8152 NIC is a
+        genuine duplicate MAC and must raise, regardless of enumeration order
+        or carrier state. The r8152 tiebreak only applies between two r8152
+        devices."""
+        shared_mac = "aa:aa:aa:aa:aa:40"
+        self.data["macs"]["onboard0"] = shared_mac
+        self.data["macs"]["dock0"] = shared_mac
+        self.data["own_macs"].append("onboard0")
+        self.data["drivers"]["onboard0"] = "e1000e"
+        self.data["drivers"]["dock0"] = "r8152"
+        self.data["devices"] = devices
+        carrier = {"dock0": dock_carrier, "onboard0": onboard_carrier}
+        with mock.patch(
+            "cloudinit.net.read_sys_net_int",
+            side_effect=lambda name, field: carrier.get(name),
+        ):
+            with pytest.raises(RuntimeError, match="duplicate mac found"):
+                net.get_interfaces_by_mac()
+
+    @pytest.mark.parametrize(
+        "devices",
+        (
+            pytest.param(["eth0", "swp0"], id="ignored_driver_last"),
+            pytest.param(["swp0", "eth0"], id="ignored_driver_first"),
+        ),
+    )
+    def test_ignored_driver_mac_collides_with_other_driver(
+        self, mocks, devices
+    ):
+        """An ignored driver sharing a mac with another driver is dropped in
+        favour of the other driver, regardless of enumeration order."""
+        shared_mac = "aa:aa:aa:aa:aa:50"
+        for name, driver in (("eth0", "e1000e"), ("swp0", "mscc_felix")):
+            self.data["macs"][name] = shared_mac
+            self.data["drivers"][name] = driver
+            self.data["own_macs"].append(name)
+        self.data["devices"] = devices
+        assert net.get_interfaces_by_mac()[shared_mac] == "eth0"
+
+    def test_get_interfaces_resolves_known_collisions(self, mocks):
+        """Known collisions are resolved by get_interfaces; other interfaces
+        sharing a mac are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:60"
+        for name in ("usb0", "usb1"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "r8152"
+            self.data["devices"].add(name)
+        with mock.patch("cloudinit.net.read_sys_net_int", return_value=0):
+            ret = net.get_interfaces()
+        assert [i[0] for i in ret if i[1] == dup_mac] == ["usb0"]
+
+    def test_get_interfaces_keeps_unknown_collisions(self, mocks):
+        """Interfaces sharing a mac with no known rule are returned as is."""
+        dup_mac = "aa:aa:aa:aa:aa:61"
+        for name in ("eth8", "eth9"):
+            self.data["macs"][name] = dup_mac
+            self.data["drivers"][name] = "e1000e"
+            self.data["own_macs"].append(name)
+            self.data["devices"].add(name)
+        ret = net.get_interfaces()
+        assert len([i for i in ret if i[1] == dup_mac]) == 2
+
 
 @pytest.mark.parametrize("driver", ("mscc_felix", "fsl_enetc", "qmi_wwan"))
 @mock.patch("cloudinit.net.get_sys_class_path")
@@ -5674,8 +5885,8 @@ class TestDuplicateMac:
         with does_not_raise():
             net.get_interfaces_by_mac()
         pattern = (
-            "Ignoring duplicate macs from 'swp[0-1]' and 'swp[0-1]' due to "
-            f"driver '{driver}'."
+            "Ignoring duplicate mac '9a:57:7d:78:47:c0' from 'swp1' \\(%s\\)"
+            " due to ignored drivers; keeping 'swp0'." % driver
         )
         assert re.search(pattern, caplog.text)
 
@@ -6049,6 +6260,83 @@ class TestRenameInterfaces:
             for i in range(len(renames))
         ]
         mock_subp.assert_has_calls(expected)
+
+
+class TestGetCurrentRenameInfo:
+    """Tests for _get_current_rename_info()."""
+
+    IFACE = ("ens18", "bc:24:11:56:41:9f", "virtio_net", "0x1")
+    STATIC_IPV4 = (
+        "2: ens18: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n"
+        "    inet 10.0.0.5/24 brd 10.0.0.255 scope global ens18\n"
+        "       valid_lft forever preferred_lft forever\n"
+    )
+    STATIC_IPV6 = (
+        "2: ens18: <BROADCAST,MULTICAST,UP,LOWER_UP>\n"
+        "    inet6 2001:db8::1/64 scope global permanent\n"
+        "       valid_lft forever preferred_lft forever\n"
+    )
+
+    @pytest.mark.parametrize(
+        "ipv4_out,ipv6_out,is_up,check_downable,expected",
+        [
+            pytest.param("", "", True, True, True, id="link_local_or_dhcp"),
+            pytest.param(
+                STATIC_IPV4, "", True, True, False, id="permanent_global_ipv4"
+            ),
+            pytest.param(
+                "", STATIC_IPV6, True, True, False, id="permanent_global_ipv6"
+            ),
+            pytest.param(
+                STATIC_IPV4, "", False, True, True, id="interface_already_down"
+            ),
+            pytest.param("", "", True, False, None, id="check_downable_false"),
+        ],
+    )
+    @mock.patch("cloudinit.subp.subp")
+    @mock.patch("cloudinit.net.get_interfaces")
+    @mock.patch("cloudinit.net.is_up")
+    def test_downable(
+        self,
+        mock_is_up,
+        mock_get_interfaces,
+        mock_subp,
+        ipv4_out,
+        ipv6_out,
+        is_up,
+        check_downable,
+        expected,
+    ):
+        """Verify downable status for different IP address configurations."""
+        mock_is_up.return_value = is_up
+        mock_get_interfaces.return_value = [self.IFACE]
+        mock_subp.side_effect = [(ipv6_out, ""), (ipv4_out, "")]
+
+        info = net._get_current_rename_info(check_downable=check_downable)
+        assert info["ens18"]["downable"] is expected
+
+    @pytest.mark.parametrize(
+        "family",
+        [
+            pytest.param("-4", id="ipv4"),
+            pytest.param("-6", id="ipv6"),
+        ],
+    )
+    @mock.patch("cloudinit.subp.subp")
+    @mock.patch("cloudinit.net.get_interfaces")
+    @mock.patch("cloudinit.net.is_up", return_value=True)
+    def test_permanent_scope_global_flags_used(
+        self, mock_is_up, mock_get_interfaces, mock_subp, family
+    ):
+        """Verify ip addr show uses 'permanent scope global'."""
+        mock_get_interfaces.return_value = [self.IFACE]
+        mock_subp.return_value = ("", "")
+        net._get_current_rename_info(check_downable=True)
+        expected = mock.call(
+            ["ip", family, "addr", "show", "permanent", "scope", "global"],
+            capture=True,
+        )
+        assert expected in mock_subp.call_args_list
 
 
 class TestNetworkState:

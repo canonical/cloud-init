@@ -21,7 +21,7 @@ import logging
 import yaml
 from typing import Any, Optional, Tuple, Callable, Union
 
-from cloudinit import features, netinfo
+from cloudinit import features, net, netinfo
 from cloudinit import signal_handler
 from cloudinit import sources
 from cloudinit import socket
@@ -172,7 +172,7 @@ def extract_fns(args):
 
 def run_module_section(mods: Modules, action_name, section):
     full_section_name = MOD_SECTION_TPL % (section)
-    (which_ran, failures) = mods.run_section(full_section_name)
+    which_ran, failures = mods.run_section(full_section_name)
     total_attempted = len(which_ran) + len(failures)
     if total_attempted == 0:
         msg = "No '%s' modules to run under section '%s'" % (
@@ -651,7 +651,7 @@ def main_init(name, args):
         # Attempt to consume the data per instance.
         # This may run user-data handlers and/or perform
         # url downloads and such as needed.
-        (ran, _results) = init.cloudify().run(
+        ran, _results = init.cloudify().run(
             "consume_data",
             init.consume_data,
             args=[PER_INSTANCE],
@@ -688,10 +688,10 @@ def main_init(name, args):
     try:
         outfmt_orig = outfmt
         errfmt_orig = errfmt
-        (outfmt, errfmt) = util.get_output_cfg(mods.cfg, name)
+        outfmt, errfmt = util.get_output_cfg(mods.cfg, name)
         if outfmt_orig != outfmt or errfmt_orig != errfmt:
             LOG.warning("Stdout, stderr changing to (%s, %s)", outfmt, errfmt)
-            (outfmt, errfmt) = util.fixup_output(mods.cfg, name)
+            outfmt, errfmt = util.fixup_output(mods.cfg, name)
     except Exception:
         util.logexc(LOG, "Failed to re-adjust output redirection!")
     loggers.setup_logging(mods.cfg)
@@ -878,7 +878,7 @@ def main_single(name, args):
     welcome(name, msg=w_msg)
 
     # Stage 5
-    (which_ran, failures) = mods.run_single(mod_name, mod_args, mod_freq)
+    which_ran, failures = mods.run_single(mod_name, mod_args, mod_freq)
     if failures:
         LOG.warning("Ran %s but it failed!", mod_name)
         return 1
@@ -908,7 +908,7 @@ def status_wrapper(name, args):
         )
     )
 
-    (_name, functor) = args.action
+    _name, functor = args.action
 
     if name == "init":
         if args.local:
@@ -984,7 +984,7 @@ def status_wrapper(name, args):
     try:
         ret = functor(name, args)
         if mode in ("init", "init-local"):
-            (datasource, errors) = ret
+            datasource, errors = ret
             if datasource is not None:
                 v1["datasource"] = str(datasource)
         else:
@@ -1065,7 +1065,7 @@ def _maybe_set_hostname(init, stage, retry_stage):
     @param retry_stage: String represented logs upon error setting hostname.
     """
     cloud = init.cloudify()
-    (hostname, _fqdn, _) = util.get_hostname_fqdn(
+    hostname, _fqdn, _ = util.get_hostname_fqdn(
         init.cfg, cloud, metadata_only=True
     )
     if hostname:  # meta-data or user-data hostname content
@@ -1327,6 +1327,15 @@ def main(sysv_args=None):
     return all_stages(parser)
 
 
+def _clear_boot_stage_caches():
+    """Forget lookups that a separate process per stage would not share.
+
+    The system can change between stages: Open vSwitch, for example, may
+    only be up after init-local.
+    """
+    net.get_ovs_internal_interfaces.cache_clear()
+
+
 def all_stages(parser):
     """Run all stages in a single process using an ordering protocol."""
     LOG.info("Running cloud-init in single process mode.")
@@ -1350,6 +1359,7 @@ def all_stages(parser):
         # skip re-setting up logger
         args = parser.parse_args(args=["init"])
         args.skip_log_setup = True
+        _clear_boot_stage_caches()
         # run init stage
         sync.systemd_exit_code = sub_main(args, parser)
 
@@ -1391,7 +1401,7 @@ def sub_main(args, parser):
     try:
         # Subparsers.required = True
         # and each subparser sets action=(name, functor)
-        (name, functor) = args.action
+        name, functor = args.action
     except AttributeError:
         parser.print_usage()
         sys.stderr.write(
