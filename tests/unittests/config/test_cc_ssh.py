@@ -348,6 +348,77 @@ class TestHandleSsh:
             mock.call(f"{key_path}.pub", 0o644),
         ]
 
+    @pytest.mark.parametrize(
+        "cfg,expected_flags",
+        [
+            pytest.param(
+                {"ssh_genkeytypes": ["rsa"]},
+                {"rsa": []},
+                id="unset_genkeybits_omits_b_flag",
+            ),
+            pytest.param(
+                {"ssh_genkeytypes": ["rsa"], "ssh_genkeybits": {"rsa": 4096}},
+                {"rsa": ["-b", "4096"]},
+                id="rsa_bits_appended",
+            ),
+            pytest.param(
+                {
+                    "ssh_genkeytypes": ["ecdsa"],
+                    "ssh_genkeybits": {"ecdsa": 521},
+                },
+                {"ecdsa": ["-b", "521"]},
+                id="ecdsa_bits_appended",
+            ),
+            pytest.param(
+                {
+                    "ssh_genkeytypes": ["rsa", "ecdsa", "ed25519"],
+                    "ssh_genkeybits": {"rsa": 4096},
+                },
+                {"rsa": ["-b", "4096"], "ecdsa": [], "ed25519": []},
+                id="only_configured_keytype_gets_b_flag",
+            ),
+            pytest.param(
+                {"ssh_genkeytypes": ["rsa"], "ssh_genkeybits": 4096},
+                {"rsa": []},
+                id="non_dict_genkeybits_is_ignored",
+            ),
+        ],
+    )
+    @mock.patch(MODPATH + "subp.subp", return_value=("", ""))
+    @mock.patch(MODPATH + "util.fips_enabled", return_value=False)
+    @mock.patch(MODPATH + "os.path.exists", return_value=False)
+    def test_ssh_genkeybits(
+        self,
+        m_exists,
+        m_fips,
+        m_subp,
+        m_setup_keys,
+        cfg,
+        expected_flags,
+    ):
+        """ssh_genkeybits appends ssh-keygen -b for the configured types."""
+        cloud = get_cloud(distro="ubuntu")
+        cc_ssh.handle("name", cfg, cloud, [])
+
+        expected_calls = [
+            mock.call(
+                [
+                    "ssh-keygen",
+                    "-t",
+                    keytype,
+                    "-N",
+                    "",
+                    "-f",
+                    cc_ssh.KEY_FILE_TPL % keytype,
+                ]
+                + flags,
+                capture=True,
+                update_env={"LANG": "C"},
+            )
+            for keytype, flags in expected_flags.items()
+        ]
+        assert expected_calls == m_subp.call_args_list
+
     @pytest.mark.parametrize("with_sshd_dconf", [False, True])
     @mock.patch(MODPATH + "util.ensure_dir")
     @mock.patch(MODPATH + "ug_util.normalize_users_groups")
@@ -511,6 +582,24 @@ class TestSshSchema:
                 "'ssh-rsa blah' is not of type 'array'",
             ),
             ({"ssh_genkeytypes": ["bad"]}, "'bad' is not one of"),
+            ({"ssh_genkeybits": {"rsa": 4096, "ecdsa": 521}}, None),
+            (
+                {"ssh_genkeybits": {"rsa": 512}},
+                "512 is less than the minimum of 1024",
+            ),
+            ({"ssh_genkeybits": {"ecdsa": 512}}, "512 is not one of"),
+            (
+                {"ssh_genkeybits": {"rsa": "4096"}},
+                "'4096' is not of type 'integer'",
+            ),
+            (
+                {"ssh_genkeybits": {"ed25519": 256}},
+                "Additional properties are not allowed",
+            ),
+            (
+                {"ssh_genkeybits": 4096},
+                "4096 is not of type 'object'",
+            ),
             (
                 {"disable_root_opts": ["no-port-forwarding"]},
                 r"\['no-port-forwarding'\] is not of type 'string'",

@@ -5,6 +5,7 @@ disable_root_opts: no-port-forwarding,no-agent-forwarding,no-X11-forwarding
 ssh_authorized_keys: [ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAGEA3FSyQwBI6Z+nCSjUU ..., ssh-rsa
     AAAAB3NzaC1yc2EAAAABIwAAAQEA3I7VUf2l5gSn5uavROsc5HRDpZ ...]
 ssh_deletekeys: true
+ssh_genkeybits: {ecdsa: 521, rsa: 4096}
 ssh_genkeytypes: [rsa, ecdsa, ed25519]
 ssh_keys: {rsa_certificate: 'ssh-rsa-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQt
     ...

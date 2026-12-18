@@ -174,12 +174,23 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
                 ",".join(skipped_keys),
             )
 
+        genkeybits = cfg.get("ssh_genkeybits", {})
+        if not isinstance(genkeybits, dict):
+            LOG.warning(
+                "Ignoring invalid ssh_genkeybits config: expected a dict of"
+                " key type to key size, found %s",
+                type(genkeybits).__name__,
+            )
+            genkeybits = {}
+
         for keytype in key_names:
             keyfile = KEY_FILE_TPL % (keytype)
             if os.path.exists(keyfile):
                 continue
             util.ensure_dir(os.path.dirname(keyfile))
             cmd = ["ssh-keygen", "-t", keytype, "-N", "", "-f", keyfile]
+            if keytype in genkeybits:
+                cmd.extend(["-b", str(genkeybits[keytype])])
 
             # TODO(harlowja): Is this guard needed?
             with util.SeLinuxGuard("/etc/ssh", recursive=True):

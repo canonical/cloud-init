@@ -74,6 +74,16 @@ cc_ssh:
     already present on the system (i.e. if ``ssh_deletekeys`` was set to
     false), no key will be generated.
 
+    The size of the generated keys can be set per host key type using the
+    ``ssh_genkeybits`` config flag, which accepts a mapping of host key type
+    to a number of bits and is passed to ``ssh-keygen`` as ``-b``. Key types
+    left unspecified are generated at the ``ssh-keygen`` default size. Only
+    ``rsa`` and ``ecdsa`` are accepted here: ``ed25519`` keys have a fixed
+    length, so ``ssh-keygen`` ignores ``-b`` for them. For ``ecdsa``, the
+    number of bits selects an elliptic curve, so only 256, 384 and 521 are
+    valid. This flag has no effect on host keys supplied directly through
+    ``ssh_keys``, which are written out as given.
+
     Supported host key types for the ``ssh_keys`` and the ``ssh_genkeytypes``
     config flags are:
 
