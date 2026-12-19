@@ -90,7 +90,7 @@ meta: MetaSchema = {
 }
 
 
-def _distro_ca_certs_configs(distro_name):
+def _distro_ca_certs_configs(distro_name: str) -> Dict[str, Any]:
     """Return a distro-specific ca_certs config dictionary
 
     @param distro_name: String providing the distro class name.
