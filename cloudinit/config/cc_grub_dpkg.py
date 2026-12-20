@@ -10,6 +10,7 @@
 
 import logging
 import os
+import time
 
 from cloudinit import subp, util
 from cloudinit.cloud import Cloud
@@ -26,6 +27,9 @@ meta: MetaSchema = {
 }
 
 LOG = logging.getLogger(__name__)
+
+DEBCONF_LOCK_RETRIES = 5
+DEBCONF_LOCK_RETRY_SLEEP = 1
 
 
 def fetch_idevs():
@@ -108,6 +112,36 @@ def is_efi_booted() -> bool:
         return False
 
 
+def _set_debconf_selections(
+    dconf_sel: str,
+    retries: int = DEBCONF_LOCK_RETRIES,
+    sleep_seconds: float = DEBCONF_LOCK_RETRY_SLEEP,
+) -> None:
+    """Apply debconf selections, retrying briefly if the db is locked."""
+    for attempt in range(retries + 1):
+        try:
+            subp.subp(
+                ["debconf-set-selections"],
+                data=dconf_sel,
+                update_env={"LC_ALL": "C"},
+            )
+            return
+        except ProcessExecutionError as e:
+            if attempt < retries and "is locked by another process" in str(
+                e.stderr
+            ):
+                LOG.debug(
+                    "debconf database locked; retrying in %s seconds "
+                    "(attempt %s/%s)",
+                    sleep_seconds,
+                    attempt + 1,
+                    retries,
+                )
+                time.sleep(sleep_seconds)
+                continue
+            raise
+
+
 def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     mycfg = cfg.get("grub_dpkg", cfg.get("grub-dpkg", {}))
     if not mycfg:
@@ -122,7 +156,7 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
     LOG.debug("Setting grub debconf-set-selections with '%s'", dconf_sel)
 
     try:
-        subp.subp(["debconf-set-selections"], data=dconf_sel)
+        _set_debconf_selections(dconf_sel)
     except Exception as e:
         util.logexc(
             LOG, "Failed to run debconf-set-selections for grub_dpkg: %s", e
