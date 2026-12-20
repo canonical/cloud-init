@@ -911,7 +911,7 @@ def wait_for_url(
                     and (now + timeout > (start_time + max_wait))
                 ):
                     # shorten timeout to not run way over max_time
-                    timeout = int((start_time + max_wait) - now)
+                    timeout = (start_time + max_wait) - now
 
             out = read_url_handle_exceptions(
                 url_reader_serial, url, start_time, exc_cb, log_cb

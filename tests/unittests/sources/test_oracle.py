@@ -1327,6 +1327,8 @@ class TestNonIscsiRoot_GetDataBehaviour:
                 ipv6=True,
                 ipv4=True,
                 connectivity_urls_data=connectivity_urls_data,
+                ipv6_metadata_route="fd00:c1::a9fe:a9fe",
+                ipv6_connectivity_timeout=1.0,
             )
         ] == m_ephemeral_network.call_args_list
 
@@ -1434,6 +1436,8 @@ class TestPerformDHCPSetup:
                     ipv6=True,
                     ipv4=True,
                     connectivity_urls_data=connectivity_urls_data,
+                    ipv6_metadata_route="fd00:c1::a9fe:a9fe",
+                    ipv6_connectivity_timeout=1.0,
                 )
             ] == m_ephemeral_network.call_args_list
         else:
