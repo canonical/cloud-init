@@ -339,6 +339,36 @@ vendor_data:
         vendor_script_fns = "%s/part-001" % vendor_script
         assert os.path.exists(vendor_script_fns) is True
 
+    @pytest.mark.usefixtures("fake_filesystem")
+    def test_vendordata_disabled(self):
+        # vendor_data: {enabled: false} stops vendor-data from being
+        # processed, but the datasource still fetches and stores it
+        vendor_blob = """
+#!/bin/bash
+echo "test"
+"""
+        user_blob = """
+#cloud-config
+vendor_data:
+  enabled: false
+"""
+        initer = stages.Init()
+        initer.datasource = FakeDataSource(user_blob, vendordata=vendor_blob)
+        initer.read_cfg()
+        initer.initialize()
+        initer.fetch()
+        initer.instancify()
+        initer.update()
+        initer.cloudify().run(
+            "consume_data",
+            initer.consume_data,
+            args=[PER_INSTANCE],
+            freq=PER_INSTANCE,
+        )
+        assert os.path.exists(initer.paths.get_ipath_cur("vendordata_raw"))
+        vendor_script = initer.paths.get_ipath_cur("vendor_scripts")
+        assert not os.path.exists("%s/part-001" % vendor_script)
+
     def test_merging_cloud_config(self, tmpdir):
         blob = """
 #cloud-config
