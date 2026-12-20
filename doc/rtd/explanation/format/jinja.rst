@@ -38,5 +38,7 @@ the original header along with the new jinja header above it.
 .. note::
     Use of Jinja templates is supported for cloud-config, user-data
     scripts, and cloud-boothooks. Jinja templates are not supported for
-    meta configs.
+    meta configs or for :ref:`network configuration<network_config>`
+    provided by a datasource, such as the NoCloud ``network-config``
+    file.
 
