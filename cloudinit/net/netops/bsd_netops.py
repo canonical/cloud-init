@@ -28,7 +28,9 @@ class BsdNetOps(netops.NetOps):
             )
 
     @staticmethod
-    def append_route(interface: str, address: str, gateway: str):
+    def append_route(
+        interface: str, address: str, gateway: str, onlink: bool = False
+    ):
         return BsdNetOps.add_route(interface, route=address, gateway=gateway)
 
     @staticmethod
