@@ -24,6 +24,7 @@ from cloudinit.event import EventScope, EventType
 from cloudinit.net import device_driver, netplan
 from cloudinit.net.dhcp import NoDHCPLeaseError
 from cloudinit.net.ephemeral import EphemeralIPNetwork
+from cloudinit.sources import DataSourceOpenStack as openstack
 from cloudinit.sources import HotplugRetrySettings, NicOrder
 from cloudinit.sources.helpers import ec2
 
@@ -811,6 +812,9 @@ def warn_if_necessary(cfgval, cfg):
 
 def identify_aws(data):
     # data is a dictionary returned by _collect_platform_data.
+    if _is_openstack_platform(data):
+        # Random OpenStack instance uuids may start with "ec2" (GH-7430).
+        return None
     uuid_str = data["uuid"]
     if uuid_str.startswith("ec2"):
         # example same-endian uuid:
@@ -823,6 +827,15 @@ def identify_aws(data):
             # 45E12AEC-DCD1-B213-94ED-012345ABCDEF
             return CloudNames.AWS
     return None
+
+
+def _is_openstack_platform(data):
+    """Return True if dmi data positively identifies OpenStack."""
+    return data.get("product_name") in (
+        name.lower() for name in openstack.VALID_DMI_PRODUCT_NAMES
+    ) or data.get("asset_tag") in (
+        tag.lower() for tag in openstack.VALID_DMI_ASSET_TAGS
+    )
 
 
 def identify_brightbox(data):
