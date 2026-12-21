@@ -1,5 +1,5 @@
 # This file is part of cloud-init. See LICENSE file for license information.
-from collections import namedtuple
+from typing import Iterator, NamedTuple
 from unittest import mock
 
 import pytest
@@ -13,8 +13,17 @@ from cloudinit.event import EventScope, EventType
 from cloudinit.sources.DataSourceEc2 import DataSourceEc2
 
 
+class Mocks(NamedTuple):
+    m_update_enabled: mock.MagicMock
+    m_write: mock.MagicMock
+    m_del: mock.MagicMock
+    m_subp: mock.MagicMock
+    m_which: mock.MagicMock
+    m_path_exists: mock.MagicMock
+
+
 @pytest.fixture()
-def mocks():
+def mocks() -> Iterator[Mocks]:
     m_update_enabled = mock.patch("cloudinit.stages.update_event_enabled")
     m_write = mock.patch("cloudinit.util.write_file", autospec=True)
     m_del = mock.patch("cloudinit.util.del_file", autospec=True)
@@ -22,9 +31,7 @@ def mocks():
     m_which = mock.patch("cloudinit.subp.which", return_value=None)
     m_path_exists = mock.patch("os.path.exists", return_value=False)
 
-    yield namedtuple(
-        "Mocks", "m_update_enabled m_write m_del m_subp m_which m_path_exists"
-    )(
+    yield Mocks(
         m_update_enabled.start(),
         m_write.start(),
         m_del.start(),
@@ -44,8 +51,8 @@ def mocks():
 class TestInstallHotplug:
     @pytest.mark.parametrize("libexec_exists", [True, False])
     def test_rules_installed_when_supported_and_enabled(
-        self, mocks, libexec_exists
-    ):
+        self, mocks: Mocks, libexec_exists: bool
+    ) -> None:
         mocks.m_which.return_value = "udevadm"
         mocks.m_update_enabled.return_value = True
         m_cloud = mock.MagicMock()
@@ -59,7 +66,7 @@ class TestInstallHotplug:
         else:
             libexecdir = "/usr/lib/cloud-init"
         with mock.patch("os.path.exists", return_value=libexec_exists):
-            handle(None, {}, m_cloud, None)
+            handle("install_hotplug", {}, m_cloud, [])
             mocks.m_write.assert_called_once_with(
                 filename=HOTPLUG_UDEV_PATH,
                 content=HOTPLUG_UDEV_RULES_TEMPLATE.format(
@@ -77,35 +84,35 @@ class TestInstallHotplug:
         ]
         assert mocks.m_del.call_args_list == []
 
-    def test_rules_not_installed_when_unsupported(self, mocks):
+    def test_rules_not_installed_when_unsupported(self, mocks: Mocks) -> None:
         mocks.m_update_enabled.return_value = True
         m_cloud = mock.MagicMock()
         m_cloud.datasource.get_supported_events.return_value = {}
 
-        handle(None, {}, m_cloud, None)
+        handle("install_hotplug", {}, m_cloud, [])
         assert mocks.m_write.call_args_list == []
         assert mocks.m_del.call_args_list == []
         assert mocks.m_subp.call_args_list == []
 
-    def test_rules_not_installed_when_disabled(self, mocks):
+    def test_rules_not_installed_when_disabled(self, mocks: Mocks) -> None:
         mocks.m_update_enabled.return_value = False
         m_cloud = mock.MagicMock()
         m_cloud.datasource.get_supported_events.return_value = {
             EventScope.NETWORK: {EventType.HOTPLUG}
         }
 
-        handle(None, {}, m_cloud, None)
+        handle("install_hotplug", {}, m_cloud, [])
         assert mocks.m_write.call_args_list == []
         assert mocks.m_del.call_args_list == []
         assert mocks.m_subp.call_args_list == []
 
-    def test_rules_uninstalled_when_disabled(self, mocks):
+    def test_rules_uninstalled_when_disabled(self, mocks: Mocks) -> None:
         mocks.m_path_exists.return_value = True
         mocks.m_update_enabled.return_value = False
         m_cloud = mock.MagicMock()
         m_cloud.datasource.get_supported_events.return_value = {}
 
-        handle(None, {}, m_cloud, None)
+        handle("install_hotplug", {}, m_cloud, [])
         mocks.m_del.assert_called_with(HOTPLUG_UDEV_PATH)
         assert mocks.m_subp.call_args_list == [
             mock.call(
@@ -118,19 +125,19 @@ class TestInstallHotplug:
         ]
         assert mocks.m_write.call_args_list == []
 
-    def test_rules_not_installed_when_no_udevadm(self, mocks):
+    def test_rules_not_installed_when_no_udevadm(self, mocks: Mocks) -> None:
         mocks.m_update_enabled.return_value = True
         m_cloud = mock.MagicMock()
         m_cloud.datasource.get_supported_events.return_value = {
             EventScope.NETWORK: {EventType.HOTPLUG}
         }
 
-        handle(None, {}, m_cloud, None)
+        handle("install_hotplug", {}, m_cloud, [])
         assert mocks.m_del.call_args_list == []
         assert mocks.m_write.call_args_list == []
         assert mocks.m_subp.call_args_list == []
 
-    def test_rules_installed_on_ec2(self, mocks):
+    def test_rules_installed_on_ec2(self, mocks: Mocks) -> None:
         mocks.m_which.return_value = "udevadm"
         mocks.m_update_enabled.return_value = True
         m_cloud = mock.MagicMock()
@@ -142,7 +149,7 @@ class TestInstallHotplug:
         )
 
         with mock.patch("os.path.exists", return_value=True):
-            handle(None, {}, m_cloud, None)
+            handle("install_hotplug", {}, m_cloud, [])
 
         udev_rules = """\
 # Installed by cloud-init due to network hotplug userdata
