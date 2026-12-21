@@ -40,5 +40,12 @@ jobs:
           check-latest: ${{matrix.check-latest}}
       - name: Install tox
         run: pip install tox
+      - name: Install external test dependencies
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -qy update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -qy install \
+            openssl openssh-client
+          command -v openssl
+          command -v ssh-keygen
       - name: Run unittest
         run: tox -e ${{ matrix.toxenv }} -- --color=yes

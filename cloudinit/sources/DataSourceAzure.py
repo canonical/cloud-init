@@ -1096,7 +1096,7 @@ class DataSourceAzure(sources.DataSource):
                     f"Failed to process IMDS public key index={i}: {error}"
                 )
                 report_diagnostic_event(log_msg, logger_func=LOG.error)
-                raise
+                raise ValueError(log_msg) from error
 
         log_msg = "Retrieved {} keys from IMDS".format(len(ssh_keys))
         report_diagnostic_event(log_msg, logger_func=LOG.debug)

@@ -17,24 +17,24 @@ _CERTIFICATE_BLOCK_RE = re.compile(
 )
 
 
-def is_openssh_formatted(key: str) -> bool:
-    """Validate whether or not the key is OpenSSH-formatted.
+def validate_openssh_public_key(key: str) -> None:
+    """Check that the key is in OpenSSH public key format.
 
-    This checks if a given string is a valid OpenSSH public key format
-    (e.g., ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256).
-
+    :raises ValueError: if the key is empty, the parser raises TypeError,
+        or the parser does not recognize a key type.
     """
+    prefix = "Key is not in a supported format"
     if not key:
-        LOG.debug("Empty SSH key content provided.")
-        return False
+        raise ValueError(f"{prefix}: empty SSH key content provided")
 
     parser = ssh_util.AuthKeyLineParser()
-    akl = parser.parse(key)
-    if akl.keytype is None:
-        LOG.debug("SSH key type is missing.")
-        return False
+    try:
+        akl = parser.parse(key)
+    except TypeError as error:
+        raise ValueError(f"{prefix}: SSH key could not be parsed") from error
 
-    return True
+    if akl.keytype is None:
+        raise ValueError(f"{prefix}: SSH key type is missing")
 
 
 def is_x509_certificate(cert: str) -> bool:
@@ -148,8 +148,8 @@ def normalize_ssh_public_key(key: str) -> str:
 
     :param key: The public key data as provided by IMDS.
 
-    :raises ValueError: if the key is not a valid OpenSSH key, or is an
-        x509 certificate or RFC 4716 key that cannot be converted.
+    :raises ValueError: if the key format is unsupported or conversion fails.
+        A TypeError from the OpenSSH parser is wrapped in a ValueError.
 
     :returns: The public key in OpenSSH format.
     """
@@ -179,7 +179,7 @@ def normalize_ssh_public_key(key: str) -> str:
             ]
         )
 
-    if "-----BEGIN CERTIFICATE-----" in key:
+    if is_x509_certificate(key):
         try:
             return convert_x509_to_openssh(key).strip()
         except subp.ProcessExecutionError as error:
@@ -195,7 +195,5 @@ def normalize_ssh_public_key(key: str) -> str:
         )
         key = key.replace("\r\n", "")
 
-    if not is_openssh_formatted(key):
-        raise ValueError("Key is not in a supported format")
-
+    validate_openssh_public_key(key)
     return key

@@ -27,7 +27,7 @@ from cloudinit.config import cc_mounts
 from cloudinit.net import dhcp, ephemeral
 from cloudinit.sources import UNSET
 from cloudinit.sources import DataSourceAzure as dsaz
-from cloudinit.sources.azure import certs, errors, identity, imds
+from cloudinit.sources.azure import errors, identity, imds
 from cloudinit.sources.helpers import azure as azure_helper
 from cloudinit.sources.helpers import netlink
 from cloudinit.util import (
@@ -2347,18 +2347,6 @@ scbus-1 on xpt0 bus 0
         assert ssh_keys == ["ssh-rsa key1"]
         assert m_parse_certificates.call_count == 0
 
-    def test_key_without_crlf_valid(self):
-        test_key = "ssh-rsa somerandomkeystuff some comment"
-        assert True is certs.is_openssh_formatted(test_key)
-
-    def test_key_with_crlf_sanitized(self):
-        test_key = "ssh-rsa someran\r\ndomkeystuff some comment"
-        assert True is certs.is_openssh_formatted(test_key)
-
-    def test_key_endswith_crlf_valid(self):
-        test_key = "ssh-rsa somerandomkeystuff some comment\r\n"
-        assert True is certs.is_openssh_formatted(test_key)
-
     @mock.patch(
         "cloudinit.sources.helpers.azure.OpenSSLManager.parse_certificates"
     )
@@ -2445,6 +2433,9 @@ scbus-1 on xpt0 bus 0
                 "-----END CERTIFICATE-----",
                 "",
             ]
+        )
+        mocker.patch.object(
+            dsaz.certs, "is_x509_certificate", return_value=True
         )
         m_convert.return_value = "ssh-rsa converted-from-x509\n"
 
@@ -2567,6 +2558,11 @@ scbus-1 on xpt0 bus 0
         cert = (
             "-----BEGIN CERTIFICATE-----\nMIIBcert\n-----END CERTIFICATE-----"
         )
+        mocker.patch.object(
+            dsaz.certs,
+            "is_x509_certificate",
+            side_effect=lambda key: key == cert,
+        )
         m_convert.return_value = "ssh-rsa converted-from-x509\n"
 
         ssh_keys, m_parse_certificates = self._boot_with_imds_public_keys(
@@ -2600,7 +2596,7 @@ scbus-1 on xpt0 bus 0
         shutil.which("openssl") is None, reason="openssl not available"
     )
     @pytest.mark.allow_subp_for("openssl")
-    def test_get_public_ssh_keys_with_x509_conversion_failure_falls_back(
+    def test_get_public_ssh_keys_with_malformed_x509_falls_back(
         self, get_ds, mocker, caplog
     ):
         """Malformed IMDS PEM triggers fallback for the entire key list."""
@@ -2623,10 +2619,19 @@ scbus-1 on xpt0 bus 0
             MOCKPATH[:-1],
             logging.ERROR,
             (
-                "Failed to process IMDS public key index=1: Failed to convert "
-                "x509 certificate to OpenSSH format"
+                "Failed to process IMDS public key index=1: "
+                "Key is not in a supported format: SSH key type is missing"
             ),
         ) in caplog.record_tuples
+
+    def test_non_string_imds_key_error_includes_index(self, get_ds):
+        dsrc = get_ds({})
+        keys = [{"keyData": "ssh-rsa first-key"}, {"keyData": None}]
+
+        with pytest.raises(
+            ValueError, match="index=1: Public key is not a string"
+        ):
+            dsrc._get_public_keys_from_imds({"compute": {"publicKeys": keys}})
 
     @pytest.mark.parametrize(
         "key, key_type",

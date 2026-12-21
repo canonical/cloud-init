@@ -89,8 +89,8 @@ _RFC4716_RSA_KEY = "\n".join(
 )
 
 
-class TestIsOpensshFormatted:
-    """Test is_openssh_formatted() function."""
+class TestValidateOpensshPublicKey:
+    """Test validate_openssh_public_key() function."""
 
     @pytest.mark.parametrize(
         "key",
@@ -107,8 +107,7 @@ class TestIsOpensshFormatted:
         ],
     )
     def test_valid(self, key):
-        """Valid OpenSSH keys should return True."""
-        assert certs.is_openssh_formatted(key) is True
+        certs.validate_openssh_public_key(key)
 
     @pytest.mark.parametrize(
         "value",
@@ -124,8 +123,8 @@ class TestIsOpensshFormatted:
         ],
     )
     def test_invalid(self, value):
-        """Non-OpenSSH strings should return False."""
-        assert certs.is_openssh_formatted(value) is False
+        with pytest.raises(ValueError, match="not in a supported format"):
+            certs.validate_openssh_public_key(value)
 
 
 class TestIsX509Certificate:
@@ -413,21 +412,53 @@ class TestNormalizeSshPublicKey:
         assert (_CRLF_LOG in caplog.record_tuples) is logs_crlf
         assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
+    def test_certificate_marker_in_openssh_comment(self):
+        key = f"{_VALID_RSA_KEY} -----BEGIN CERTIFICATE-----"
+        assert certs.normalize_ssh_public_key(key) == key
+
     @pytest.mark.parametrize(
-        "key",
+        "key, reason",
         [
-            pytest.param("", id="empty"),
-            pytest.param("not-a-supported-key", id="unsupported"),
-            pytest.param("ssh-rsa", id="missing-key-data"),
+            pytest.param("", "empty SSH key content provided", id="empty"),
             pytest.param(
-                _VALID_RSA_KEY.split()[1], id="base64-without-key-type"
+                "not-a-supported-key",
+                "SSH key type is missing",
+                id="unsupported",
+            ),
+            pytest.param(
+                "ssh-rsa", "SSH key type is missing", id="missing-key-data"
+            ),
+            pytest.param(
+                _VALID_RSA_KEY.split()[1],
+                "SSH key type is missing",
+                id="base64-without-key-type",
             ),
         ],
     )
-    def test_unsupported_key_raises_value_error(self, key):
-        """A key that is neither OpenSSH nor x509 raises a ValueError."""
-        with pytest.raises(ValueError, match="not in a supported format"):
+    def test_unsupported_key_raises_value_error(self, key, reason):
+        with pytest.raises(ValueError) as exc:
             certs.normalize_ssh_public_key(key)
+
+        assert str(exc.value) == f"Key is not in a supported format: {reason}"
+
+    @mock.patch.object(certs.ssh_util.AuthKeyLineParser, "parse")
+    def test_parser_type_error_raises_value_error(self, m_parse):
+        m_parse.side_effect = TypeError("Cannot parse key")
+
+        with pytest.raises(
+            ValueError, match="SSH key could not be parsed"
+        ) as exc_info:
+            certs.normalize_ssh_public_key(_VALID_RSA_KEY)
+
+        assert isinstance(exc_info.value.__cause__, TypeError)
+
+    @pytest.fixture
+    def m_convert(self, mocker):
+        """Simulate a recognized certificate without running OpenSSL."""
+        mocker.patch.object(certs, "is_x509_certificate", return_value=True)
+        return mocker.patch.object(
+            certs, "convert_x509_to_openssh", autospec=True
+        )
 
     @pytest.mark.parametrize(
         "cert",
@@ -440,9 +471,8 @@ class TestNormalizeSshPublicKey:
             ),
         ],
     )
-    @mock.patch("cloudinit.sources.azure.certs.convert_x509_to_openssh")
     def test_x509_certificate_is_converted_unmodified(
-        self, m_convert, cert, caplog
+        self, cert, caplog, m_convert
     ):
         """The certificate is passed to the conversion exactly as received."""
         caplog.set_level(logging.DEBUG)
@@ -462,9 +492,8 @@ class TestNormalizeSshPublicKey:
             pytest.param(76, "\r\n", id="wrapped-crlf"),
         ],
     )
-    @mock.patch("cloudinit.sources.azure.certs.convert_x509_to_openssh")
     def test_base64_der_certificate_is_converted_as_pem(
-        self, m_convert, width, line_ending, cert_data
+        self, width, line_ending, cert_data, m_convert
     ):
         """A certificate without PEM header lines gets them back first."""
         der = "".join(cert_data.splitlines()[1:-1])
@@ -476,16 +505,13 @@ class TestNormalizeSshPublicKey:
         assert result == "ssh-rsa converted-from-x509"
         m_convert.assert_called_once_with(cert_data)
 
-    @pytest.mark.skipif(
-        shutil.which("openssl") is None, reason="openssl not available"
-    )
-    @pytest.mark.allow_subp_for("openssl")
-    def test_x509_conversion_failure_raises_value_error(self):
-        """Malformed PEM fails real conversion and raises a ValueError."""
+    def test_x509_conversion_failure_raises_value_error(self, m_convert):
+        """A recognized certificate may still fail conversion."""
+        m_convert.side_effect = subp.ProcessExecutionError("conversion failed")
         with pytest.raises(
             ValueError, match="Failed to convert x509 certificate"
         ) as exc_info:
-            certs.normalize_ssh_public_key(_INVALID_X509_CERT)
+            certs.normalize_ssh_public_key(_X509_CERT)
 
         assert isinstance(exc_info.value.__cause__, subp.ProcessExecutionError)
 
