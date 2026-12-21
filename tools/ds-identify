@@ -1418,6 +1418,12 @@ ec2_identify_platform() {
         return 0
     fi
 
+    # Random OpenStack instance uuids may start with 'ec2' (GH-7430).
+    if is_openstack_platform; then
+        _RET="$default"
+        return 0
+    fi
+
     # AWS http://docs.aws.amazon.com/AWSEC2/
     #     latest/UserGuide/identify_ec2_instances.html
     local uuid="" hvuuid="${PATH_SYS_HYPERVISOR}/uuid"
@@ -1501,6 +1507,46 @@ dscheck_GCE() {
     return ${DS_NOT_FOUND}
 }
 
+is_openstack_platform() {
+    # return 0 if dmi or pid 1 positively identify OpenStack.
+    local nova="OpenStack Nova" compute="OpenStack Compute"
+    if dmi_product_name_matches "$nova"; then
+        return 0
+    fi
+    if dmi_product_name_matches "$compute"; then
+        # RDO installed nova (LP: #1675349).
+        return 0
+    fi
+    if [ "${DI_PID_1_PRODUCT_NAME}" = "$nova" ]; then
+        return 0
+    fi
+
+    if dmi_chassis_asset_tag_matches "OpenTelekomCloud"; then
+        return 0
+    fi
+
+    if dmi_chassis_asset_tag_matches "SAP CCloud VM"; then
+        return 0
+    fi
+
+    if dmi_chassis_asset_tag_matches "HUAWEICLOUD"; then
+        return 0
+    fi
+
+    if dmi_chassis_asset_tag_matches "Samsung Cloud Platform"; then
+        return 0
+    fi
+
+    # LP: #1669875 : allow identification of OpenStack by asset tag
+    if dmi_chassis_asset_tag_matches "$nova"; then
+        return 0
+    fi
+    if dmi_chassis_asset_tag_matches "$compute"; then
+        return 0
+    fi
+    return 1
+}
+
 dscheck_OpenStack() {
     # the openstack metadata http service
 
@@ -1511,41 +1557,7 @@ dscheck_OpenStack() {
     if [ $? -eq ${DS_FOUND} ]; then
         return ${DS_NOT_FOUND}
     fi
-    local nova="OpenStack Nova" compute="OpenStack Compute"
-    if dmi_product_name_matches "$nova"; then
-        return ${DS_FOUND}
-    fi
-    if dmi_product_name_matches "$compute"; then
-        # RDO installed nova (LP: #1675349).
-        return ${DS_FOUND}
-    fi
-    if [ "${DI_PID_1_PRODUCT_NAME}" = "$nova" ]; then
-        return ${DS_FOUND}
-    fi
-
-    if dmi_chassis_asset_tag_matches "OpenTelekomCloud"; then
-        return ${DS_FOUND}
-    fi
-
-    if dmi_chassis_asset_tag_matches "SAP CCloud VM"; then
-        return ${DS_FOUND}
-    fi
-
-    if dmi_chassis_asset_tag_matches "HUAWEICLOUD"; then
-        return ${DS_FOUND}
-    fi
-
-    if dmi_chassis_asset_tag_matches "Samsung Cloud Platform"; then
-        return ${DS_FOUND}
-    fi
-
-    # LP: #1669875 : allow identification of OpenStack by asset tag
-    if dmi_chassis_asset_tag_matches "$nova"; then
-        return ${DS_FOUND}
-    fi
-    if dmi_chassis_asset_tag_matches "$compute"; then
-        return ${DS_FOUND}
-    fi
+    is_openstack_platform && return ${DS_FOUND}
 
     # LP: #1715241 : arch other than intel are not identified properly.
     case "$DI_UNAME_MACHINE" in

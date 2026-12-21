@@ -569,6 +569,10 @@ class TestDsIdentify(DsIdentifyBase):
             pytest.param(
                 "Ec2-hvm-swap-endianness", True, id="aws_ec2_hvm_endian"
             ),
+            # EC2: Amazon dmi sys_vendor with a uuid starting with 'ec2'.
+            pytest.param(
+                "Ec2-hvm-amazon-dmi", True, id="aws_ec2_hvm_amazon_dmi"
+            ),
             # EC2: sys/hypervisor/uuid starts with ec2.
             pytest.param("Ec2-xen", True, id="aws_ec2_xen"),
             # EC2: product_serial ends with '.brightbox.com'
@@ -696,6 +700,27 @@ class TestDsIdentify(DsIdentifyBase):
                 "OpenStack-AssetTag-Compute",
                 True,
                 id="openstack_asset_tag_compute",
+            ),
+            # OpenStack dmi wins over a uuid that looks like ec2, GH-7430.
+            pytest.param(
+                "OpenStack-ec2-like-uuid",
+                True,
+                id="openstack_with_ec2_like_uuid",
+            ),
+            pytest.param(
+                "OpenStack-ec2-like-uuid-swap-endianness",
+                True,
+                id="openstack_with_ec2_like_uuid_endian",
+            ),
+            pytest.param(
+                "OpenStack-not-ec2-like-uuid",
+                True,
+                id="openstack_with_not_ec2_like_uuid",
+            ),
+            pytest.param(
+                "OpenStack-xen-ec2-like-uuid",
+                True,
+                id="openstack_xen_with_ec2_like_uuid",
             ),
             # OVF is identified found when ovf/ovf-env.xml seed file exists.
             pytest.param("OVF-seed", True, id="default_ovf_is_found"),
@@ -1046,6 +1071,17 @@ class TestDsIdentify(DsIdentifyBase):
         ret = self._check_via_dict(data, str(tmp_path), shell_true)
         assert ["ConfigDrive", "IBMCloud", "None"] == ret.cfg.get(
             "datasource_list"
+        )
+
+    def test_config_drive_on_openstack_with_ec2_like_uuid(self, tmp_path):
+        """ConfigDrive on OpenStack is not joined by Ec2. GH-7430"""
+        data = copy.deepcopy(VALID_CFG["ConfigDrive"])
+        data["files"] = copy.deepcopy(
+            VALID_CFG["OpenStack-ec2-like-uuid"]["files"]
+        )
+        data["mocks"].append(MOCK_VIRT_IS_KVM)
+        self._check_via_dict(
+            data, str(tmp_path), RC_FOUND, dslist=["ConfigDrive", DS_NONE]
         )
 
     def test_policy_disabled(self, tmp_path):
@@ -1666,6 +1702,15 @@ VALID_CFG = {
         "mocks": [{"name": "detect_virt", "RET": "kvm", "ret": 0}],
         "files": {P_PRODUCT_UUID: "AB232AEC-54BE-4843-8D24-8C819F88453E\n"},
     },
+    "Ec2-hvm-amazon-dmi": {
+        "ds": "Ec2",
+        "mocks": [{"name": "detect_virt", "RET": "kvm", "ret": 0}],
+        "files": {
+            P_SYS_VENDOR: "Amazon EC2\n",
+            P_PRODUCT_NAME: "m5.large\n",
+            P_PRODUCT_UUID: "EC23AEF5-54BE-4843-8D24-8C819F88453E\n",
+        },
+    },
     "Ec2-hvm-env": {
         "ds": "Ec2",
         "mocks": [{"name": "detect_virt_env", "RET": "vm:kvm", "ret": 0}],
@@ -2099,6 +2144,43 @@ VALID_CFG = {
         # VMware vSphere can't modify product-name, LP: #1669875
         "ds": "OpenStack",
         "files": {P_CHASSIS_ASSET_TAG: "OpenStack Compute\n"},
+        "mocks": [MOCK_VIRT_IS_XEN],
+    },
+    "OpenStack-ec2-like-uuid": {
+        # Random Nova instance uuid starting with 'ec2', GH-7430
+        "ds": "OpenStack",
+        "files": {
+            P_SYS_VENDOR: "OpenStack Foundation\n",
+            P_PRODUCT_NAME: "OpenStack Nova\n",
+            P_PRODUCT_UUID: "ec212345-6789-4abc-8123-456789abcdef\n",
+        },
+        "mocks": [MOCK_VIRT_IS_KVM],
+    },
+    "OpenStack-ec2-like-uuid-swap-endianness": {
+        # Random Nova instance uuid with 'ec2' in other endianness, GH-7430
+        "ds": "OpenStack",
+        "files": {
+            P_SYS_VENDOR: "OpenStack Foundation\n",
+            P_PRODUCT_NAME: "OpenStack Nova\n",
+            P_PRODUCT_UUID: "123425ec-6789-4abc-8123-456789abcdef\n",
+        },
+        "mocks": [MOCK_VIRT_IS_KVM],
+    },
+    "OpenStack-not-ec2-like-uuid": {
+        "ds": "OpenStack",
+        "files": {
+            P_SYS_VENDOR: "OpenStack Foundation\n",
+            P_PRODUCT_NAME: "OpenStack Nova\n",
+            P_PRODUCT_UUID: "12345678-6789-4abc-8123-456789abcdef\n",
+        },
+        "mocks": [MOCK_VIRT_IS_KVM],
+    },
+    "OpenStack-xen-ec2-like-uuid": {
+        "ds": "OpenStack",
+        "files": {
+            P_CHASSIS_ASSET_TAG: "OpenTelekomCloud\n",
+            "sys/hypervisor/uuid": "ec212345-6789-4abc-8123-456789abcdef\n",
+        },
         "mocks": [MOCK_VIRT_IS_XEN],
     },
     "OVF-seed": {

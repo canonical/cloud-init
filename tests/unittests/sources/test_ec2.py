@@ -1918,6 +1918,40 @@ class TestIdentifyPlatform:
         )
         assert ec2.CloudNames.AWS == ec2.identify_platform()
 
+    @pytest.mark.parametrize(
+        "uuid",
+        (
+            "ec212345-6789-4abc-8123-456789abcdef",
+            "123425ec-6789-4abc-8123-456789abcdef",
+            "12345678-6789-4abc-8123-456789abcdef",
+        ),
+    )
+    @pytest.mark.parametrize(
+        "dmi",
+        (
+            {"product_name": "openstack nova"},
+            {"product_name": "openstack compute"},
+            {"asset_tag": "opentelekomcloud"},
+        ),
+    )
+    def test_openstack_is_not_aws(self, uuid, dmi, mocker):
+        """OpenStack uuids that look like ec2 do not identify aws. GH-7430"""
+        mocker.patch(
+            "cloudinit.sources.DataSourceEc2._collect_platform_data",
+            return_value=self.collmock(uuid=uuid, **dmi),
+        )
+        assert ec2.CloudNames.UNKNOWN == ec2.identify_platform()
+
+    @mock.patch("cloudinit.sources.DataSourceEc2._collect_platform_data")
+    def test_identify_aws_amazon_dmi(self, m_collect):
+        """aws is identified with amazon dmi and a uuid starting with ec2"""
+        m_collect.return_value = self.collmock(
+            uuid="ec23aef5-54be-4843-8d24-8c819f88453e",
+            vendor="amazon ec2",
+            product_name="m5.large",
+        )
+        assert ec2.CloudNames.AWS == ec2.identify_platform()
+
     @mock.patch("cloudinit.sources.DataSourceEc2._collect_platform_data")
     def test_identify_zstack(self, m_collect):
         """zstack should be identified if chassis-asset-tag
