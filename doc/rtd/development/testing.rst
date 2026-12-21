@@ -68,6 +68,18 @@ supported for a particular dependency, check the ``lowest-supported``
 environment in ``tox.ini``. This can be run using ``tox -e lowest-supported``.
 This runs as a GitHub Actions job when a pull request is submitted or updated.
 
+External binary dependencies
+----------------------------
+
+Some unit tests use ``openssl`` or ``ssh-keygen`` and are skipped if a
+required command is not on ``PATH``. To run these tests, install ``openssl``
+and either ``openssh-client`` on Ubuntu or ``openssh-keygen`` on Alpine.
+
+When adding a test that needs an optional command, use ``shutil.which()``
+with ``pytest.mark.skipif`` to skip the test if the command is missing.
+Use ``pytest.mark.allow_subp_for`` to allow only the commands the test
+needs (see `disable_subp_usage`_).
+
 Mocking and assertions
 ----------------------
 

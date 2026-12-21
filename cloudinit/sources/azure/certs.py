@@ -4,6 +4,7 @@
 
 import logging
 import re
+import textwrap
 from typing import List, Optional
 
 from cloudinit import ssh_util, subp
@@ -16,48 +17,24 @@ _CERTIFICATE_BLOCK_RE = re.compile(
 )
 
 
-def sanitize_openssh_key(key: str) -> str:
-    r"""Sanitize an OpenSSH key by removing embedded CRLF sequences.
+def validate_openssh_public_key(key: str) -> None:
+    """Check that the key is in OpenSSH public key format.
 
-    Azure-generated SSH keys may contain CRLF (\r\n) sequences embedded
-    in the base64 key data. This strips those sequences so the key can
-    be properly parsed and written to authorized_keys.
-
-    Note: Azure no longer generates keys with embedded CRLF sequences,
-    but previously provisioned keys may still be in use.
-
-    See https://bugs.launchpad.net/cloud-init/+bug/1910835
+    :raises ValueError: if the key is empty, the parser raises TypeError,
+        or the parser does not recognize a key type.
     """
-    key = key.strip()
-    if "\r\n" in key:
-        LOG.debug("SSH key contains embedded CRLF sequences, sanitizing.")
-        key = key.replace("\r\n", "")
-    return key
-
-
-def is_openssh_formatted(key: str) -> bool:
-    """Validate whether or not the key is OpenSSH-formatted.
-
-    This checks if a given string is a valid OpenSSH public key format
-    (e.g., ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256).
-
-    """
+    prefix = "Key is not in a supported format"
     if not key:
-        LOG.debug("Empty SSH key content provided.")
-        return False
+        raise ValueError(f"{prefix}: empty SSH key content provided")
 
     parser = ssh_util.AuthKeyLineParser()
     try:
         akl = parser.parse(key)
-    except TypeError:
-        LOG.debug("SSH key could not be parsed.")
-        return False
+    except TypeError as error:
+        raise ValueError(f"{prefix}: SSH key could not be parsed") from error
 
     if akl.keytype is None:
-        LOG.debug("SSH key type is missing.")
-        return False
-
-    return True
+        raise ValueError(f"{prefix}: SSH key type is missing")
 
 
 def is_x509_certificate(cert: str) -> bool:
@@ -138,8 +115,85 @@ def convert_x509_to_openssh(certificate: str) -> str:
     try:
         ssh_key, _ = subp.subp(keygen_cmd, data=pub_key)
     except subp.ProcessExecutionError as e:
-        LOG.warning("Failed to convert public key to OpenSSH format: %s", e)
+        LOG.warning(
+            "Failed to convert public key to OpenSSH format; only RSA and EC "
+            "keys are supported: %s",
+            e,
+        )
         raise
 
     LOG.debug("Successfully converted x509 certificate to OpenSSH format.")
     return ssh_key
+
+
+def normalize_ssh_public_key(key: str) -> str:
+    """Normalize an IMDS-provided public key into OpenSSH format.
+
+    Keys provided by IMDS may already be in OpenSSH format, or may be x509
+    certificates or RFC 4716 (SSH2) public key files:
+
+    - RFC 4716 keys are converted to OpenSSH format with ssh-keygen.
+    - x509 certificates are converted to OpenSSH format. The certificate is
+      passed to the conversion unmodified, since PEM is multi-line and CRLF
+      line endings are valid. Base64 DER without PEM header lines gets them
+      added first.
+    - OpenSSH keys must be single-line, so surrounding whitespace is stripped
+      and embedded CRLF is removed. Some Azure-generated keys
+      included CRLF every 64 characters and needed this cleanup for use in
+      authorized_keys. The x509 fallback worked because conversion removed
+      the line breaks. See:
+      https://bugs.launchpad.net/cloud-init/+bug/1910835
+      This is no longer expected, but the CRLF is still removed so that any
+      such key keeps working instead of breaking authorized_keys.
+
+    :param key: The public key data as provided by IMDS.
+
+    :raises ValueError: if the key format is unsupported or conversion fails.
+        A TypeError from the OpenSSH parser is wrapped in a ValueError.
+
+    :returns: The public key in OpenSSH format.
+    """
+    if key.strip().startswith("---- BEGIN SSH2 PUBLIC KEY ----"):
+        try:
+            # ssh-keygen ignores a last line that doesn't end with a newline.
+            key, _ = subp.subp(
+                ["ssh-keygen", "-i", "-m", "RFC4716", "-f", "/dev/stdin"],
+                data=key.strip() + "\n",
+            )
+        except subp.ProcessExecutionError as error:
+            raise ValueError(
+                "Failed to convert RFC 4716 key to OpenSSH format"
+            ) from error
+
+    # IMDS may return an X.509 certificate as base64 DER without PEM headers.
+    # Ignore line wrapping when checking for the usual "MI" prefix. OpenSSL
+    # parses the certificate after we restore the PEM headers.
+    der = "".join(key.split())
+    if re.fullmatch(r"MI[A-Za-z0-9+/]+={0,2}", der):
+        key = "\n".join(
+            [
+                "-----BEGIN CERTIFICATE-----",
+                *textwrap.wrap(der, 64),
+                "-----END CERTIFICATE-----",
+                "",
+            ]
+        )
+
+    if is_x509_certificate(key):
+        try:
+            return convert_x509_to_openssh(key).strip()
+        except subp.ProcessExecutionError as error:
+            raise ValueError(
+                "Failed to convert x509 certificate to OpenSSH format"
+            ) from error
+
+    key = key.strip()
+    if "\r\n" in key:
+        LOG.debug(
+            "SSH key contains embedded CRLF sequence(s) which are being "
+            "removed."
+        )
+        key = key.replace("\r\n", "")
+
+    validate_openssh_public_key(key)
+    return key
