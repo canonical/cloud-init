@@ -35,22 +35,32 @@ meta: MetaSchema = {
 
 LOG = logging.getLogger(__name__)
 
-GENERATE_KEY_NAMES = ["rsa", "ecdsa", "ed25519"]
-FIPS_UNSUPPORTED_KEY_NAMES = ["ed25519"]
+GENERATE_KEY_NAMES = ["rsa", "ecdsa", "ed25519", "mldsa44-ed25519"]
+FIPS_UNSUPPORTED_KEY_NAMES = ["ed25519", "mldsa44-ed25519"]
+# OpenSSH 10.4 and 10.5 can generate mldsa44-ed25519 keys, but in an
+# experimental format that sshd does not offer by default and 10.6 cannot
+# load.
+MIN_OPENSSH_VERSION = {"mldsa44-ed25519": lifecycle.Version(10, 6)}
 
 KEY_FILE_TPL = "/etc/ssh/ssh_host_%s_key"
 PUBLISH_HOST_KEYS = True
 # By default publish all supported hostkey types.
 HOST_KEY_PUBLISH_BLACKLIST: List[str] = []
 
+
+def _host_key_file(key_type: str) -> str:
+    """Return the path where sshd looks for a host key of this type."""
+    return KEY_FILE_TPL % key_type.replace("-", "_")
+
+
 CONFIG_KEY_TO_FILE = {}
 PRIV_TO_PUB = {}
 for k in GENERATE_KEY_NAMES:
     CONFIG_KEY_TO_FILE.update(
         {
-            f"{k}_private": (KEY_FILE_TPL % k, 0o600),
-            f"{k}_public": (f"{KEY_FILE_TPL % k}.pub", 0o644),
-            f"{k}_certificate": (f"{KEY_FILE_TPL % k}-cert.pub", 0o644),
+            f"{k}_private": (_host_key_file(k), 0o600),
+            f"{k}_public": (f"{_host_key_file(k)}.pub", 0o644),
+            f"{k}_certificate": (f"{_host_key_file(k)}-cert.pub", 0o644),
         }
     )
     PRIV_TO_PUB[f"{k}_private"] = f"{k}_public"
@@ -92,6 +102,21 @@ def set_redhat_keyfile_perms(keyfile: str) -> None:
         os.chown(keyfile, -1, gid)
     os.chmod(keyfile, permissions_private)
     os.chmod(f"{keyfile}.pub", permissions_public)
+
+
+def _openssh_supports(key_type: str) -> bool:
+    min_version = MIN_OPENSSH_VERSION.get(key_type)
+    if min_version is None:
+        return True
+    version = ssh_util.get_opensshd_upstream_version()
+    if version and version >= min_version:
+        return True
+    LOG.info(
+        "Not generating %s host key: requires OpenSSH %s or newer",
+        key_type,
+        min_version,
+    )
+    return False
 
 
 def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
@@ -175,8 +200,10 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
             )
 
         for keytype in key_names:
-            keyfile = KEY_FILE_TPL % (keytype)
+            keyfile = _host_key_file(keytype)
             if os.path.exists(keyfile):
+                continue
+            if not _openssh_supports(keytype):
                 continue
             util.ensure_dir(os.path.dirname(keyfile))
             cmd = ["ssh-keygen", "-t", keytype, "-N", "", "-f", keyfile]
@@ -196,9 +223,7 @@ def handle(name: str, cfg: Config, cloud: Cloud, args: list) -> None:
                         set_redhat_keyfile_perms(keyfile)
                 except subp.ProcessExecutionError as e:
                     err = util.decode_binary(e.stderr).lower()
-                    if e.exit_code == 1 and err.lower().startswith(
-                        "unknown key"
-                    ):
+                    if err.startswith("unknown key"):
                         LOG.debug("ssh-keygen: unknown key type '%s'", keytype)
                     else:
                         util.logexc(
@@ -285,7 +310,7 @@ def get_public_host_keys(blacklist: Optional[Sequence[str]] = None):
         # Convert blacklist to filenames:
         # 'rsa' -> '/etc/ssh/ssh_host_rsa_key.pub'
         blacklist_files = [
-            public_key_file_tmpl % (key_type,) for key_type in blacklist
+            f"{_host_key_file(key_type)}.pub" for key_type in blacklist
         ]
     # Get list of public key files and filter out blacklisted files.
     file_list = [

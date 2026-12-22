@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from cloudinit import lifecycle, ssh_util
+from cloudinit import lifecycle, ssh_util, subp
 from cloudinit.config import cc_ssh
 from cloudinit.config.schema import (
     SchemaValidationError,
@@ -27,12 +27,13 @@ def publish_hostkey_test_setup(tmpdir):
     test_hostkeys = {
         "ecdsa": ("ecdsa-sha2-nistp256", "AAAAE2VjZ"),
         "ed25519": ("ssh-ed25519", "AAAAC3NzaC1lZDI"),
+        "mldsa44-ed25519": ("ssh-mldsa44-ed25519", "AAAAE3NzaC1tbGRz"),
         "rsa": ("ssh-rsa", "AAAAB3NzaC1yc2EAAA"),
     }
     test_hostkey_files = []
     hostkey_tmpdir = tmpdir
     for key_type in cc_ssh.GENERATE_KEY_NAMES:
-        filename = "ssh_host_%s_key.pub" % key_type
+        filename = "ssh_host_%s_key.pub" % key_type.replace("-", "_")
         filepath = os.path.join(hostkey_tmpdir, filename)
         test_hostkey_files.append(filepath)
         with open(filepath, "w") as f:
@@ -128,14 +129,15 @@ class TestHandleSsh:
                 mock.call("/etc/ssh/ssh_host_rsa_key"),
                 mock.call("/etc/ssh/ssh_host_ecdsa_key"),
                 mock.call("/etc/ssh/ssh_host_ed25519_key"),
+                mock.call("/etc/ssh/ssh_host_mldsa44_ed25519_key"),
             ]
         else:
-            # Enabled fips doesn't generate ed25519
+            # Enabled fips doesn't generate ed25519 or mldsa44-ed25519
             expected_calls = [
                 mock.call("/etc/ssh/ssh_host_rsa_key"),
                 mock.call("/etc/ssh/ssh_host_ecdsa_key"),
             ]
-        assert expected_calls in m_path_exists.call_args_list
+        assert expected_calls == m_path_exists.call_args_list
         assert [
             mock.call(set(keys), "root", options=options)
         ] == m_setup_keys.call_args_list
@@ -243,8 +245,18 @@ class TestHandleSsh:
                         "blacklist": ["dsa", "rsa"],
                     }
                 },
-                ["ecdsa", "ed25519"],
+                ["ecdsa", "ed25519", "mldsa44-ed25519"],
                 id="config_blacklist",
+            ),
+            pytest.param(
+                {
+                    "ssh_publish_hostkeys": {
+                        "enabled": True,
+                        "blacklist": ["mldsa44-ed25519"],
+                    }
+                },
+                ["rsa", "ecdsa", "ed25519"],
+                id="config_blacklist_hyphenated_type",
             ),
             pytest.param(
                 {"ssh_publish_hostkeys": {"enabled": True, "blacklist": []}},
@@ -377,6 +389,7 @@ class TestHandleSsh:
         expected_calls = []
         cert_content = ""
         for key_type in cc_ssh.GENERATE_KEY_NAMES:
+            key_file = "ssh_host_{}_key".format(key_type.replace("-", "_"))
             private_name = "{}_private".format(key_type)
             public_name = "{}_public".format(key_type)
             cert_name = "{}_certificate".format(key_type)
@@ -393,25 +406,23 @@ class TestHandleSsh:
             expected_calls.extend(
                 [
                     mock.call(
-                        "/etc/ssh/ssh_host_{}_key".format(key_type),
+                        "/etc/ssh/{}".format(key_file),
                         private_value,
                         0o600,
                     ),
                     mock.call(
-                        "/etc/ssh/ssh_host_{}_key.pub".format(key_type),
+                        "/etc/ssh/{}.pub".format(key_file),
                         public_value,
                         0o644,
                     ),
                     mock.call(
-                        "/etc/ssh/ssh_host_{}_key-cert.pub".format(key_type),
+                        "/etc/ssh/{}-cert.pub".format(key_file),
                         cert_value,
                         0o644,
                     ),
                 ]
             )
-            cert_content += (
-                f"HostCertificate /etc/ssh/ssh_host_{key_type}_key-cert.pub\n"
-            )
+            cert_content += f"HostCertificate /etc/ssh/{key_file}-cert.pub\n"
 
         expected_calls.append(
             mock.call(
@@ -485,6 +496,120 @@ class TestHandleSsh:
             assert caplog.text.count(expected_log_msg) == 1
 
 
+@pytest.mark.usefixtures("fake_fs")
+class TestGenerateHostKeys:
+    @pytest.fixture(autouse=True)
+    def common_mocks(self, mocker):
+        mocker.patch(MODPATH + "util.fips_enabled", return_value=False)
+        mocker.patch(
+            MODPATH + "ug_util.normalize_users_groups"
+        ).return_value = (
+            {},
+            {},
+        )
+        mocker.patch(MODPATH + "ssh_util.setup_user_keys")
+        mocker.patch.object(cc_ssh, "PUBLISH_HOST_KEYS", False)
+
+    @staticmethod
+    def _keygen_commands(m_subp):
+        return [c.args[0] for c in m_subp.call_args_list]
+
+    @pytest.mark.parametrize(
+        "version,generates",
+        [
+            pytest.param(lifecycle.Version(9, 9), False, id="9.9"),
+            pytest.param(lifecycle.Version(10, 5), False, id="10.5"),
+            pytest.param(lifecycle.Version(10, 6), True, id="10.6"),
+            pytest.param(None, False, id="unknown_version"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            pytest.param({}, id="default_types"),
+            pytest.param(
+                {"ssh_genkeytypes": ["ed25519", "mldsa44-ed25519"]},
+                id="explicit_types",
+            ),
+        ],
+    )
+    def test_mldsa44_ed25519_needs_openssh_10_6(
+        self, cfg, version, generates, mocker, caplog
+    ):
+        mocker.patch(
+            MODPATH + "ssh_util.get_opensshd_upstream_version",
+            return_value=version,
+        )
+        m_subp = mocker.patch(MODPATH + "subp.subp", return_value=("", ""))
+        cc_ssh.handle("name", cfg, get_cloud(distro="ubuntu"), [])
+
+        cmd = [
+            "ssh-keygen",
+            "-t",
+            "mldsa44-ed25519",
+            "-N",
+            "",
+            "-f",
+            "/etc/ssh/ssh_host_mldsa44_ed25519_key",
+        ]
+        assert (cmd in self._keygen_commands(m_subp)) is generates
+        if not generates:
+            assert (
+                "Not generating mldsa44-ed25519 host key: requires OpenSSH"
+                " 10.6 or newer" in caplog.text
+            )
+            assert not [
+                r for r in caplog.records if r.levelno >= logging.WARNING
+            ]
+
+    def test_mldsa44_ed25519_skipped_in_fips_mode(self, mocker):
+        mocker.patch(MODPATH + "util.fips_enabled", return_value=True)
+        mocker.patch(
+            MODPATH + "ssh_util.get_opensshd_upstream_version",
+            return_value=lifecycle.Version(10, 6),
+        )
+        m_subp = mocker.patch(MODPATH + "subp.subp", return_value=("", ""))
+        cc_ssh.handle("name", {}, get_cloud(distro="ubuntu"), [])
+        assert ["rsa", "ecdsa"] == [
+            cmd[2] for cmd in self._keygen_commands(m_subp)
+        ]
+
+    @pytest.mark.parametrize("exit_code", (1, 255))
+    def test_unknown_key_type_is_not_a_warning(
+        self, exit_code, mocker, caplog
+    ):
+        mocker.patch(
+            MODPATH + "subp.subp",
+            side_effect=subp.ProcessExecutionError(
+                stderr="unknown key type dsa\n",
+                exit_code=exit_code,
+            ),
+        )
+        cc_ssh.handle(
+            "name",
+            {"ssh_genkeytypes": ["dsa"]},
+            get_cloud(distro="ubuntu"),
+            [],
+        )
+        assert "ssh-keygen: unknown key type 'dsa'" in caplog.text
+        assert "Failed generating key type" not in caplog.text
+
+    def test_other_keygen_failure_is_logged(self, mocker, caplog):
+        mocker.patch(
+            MODPATH + "subp.subp",
+            side_effect=subp.ProcessExecutionError(
+                stderr="no space left", exit_code=1
+            ),
+        )
+        cc_ssh.handle(
+            "name",
+            {"ssh_genkeytypes": ["rsa"]},
+            get_cloud(distro="ubuntu"),
+            [],
+        )
+        assert "Failed generating key type rsa" in caplog.text
+
+
 class TestSshSchema:
     @pytest.mark.parametrize(
         "config, error_msg",
@@ -510,6 +635,8 @@ class TestSshSchema:
                 {"ssh_authorized_keys": "ssh-rsa blah"},
                 "'ssh-rsa blah' is not of type 'array'",
             ),
+            ({"ssh_keys": {"mldsa44-ed25519_public": "key"}}, None),
+            ({"ssh_genkeytypes": ["mldsa44-ed25519"]}, None),
             ({"ssh_genkeytypes": ["bad"]}, "'bad' is not one of"),
             (
                 {"disable_root_opts": ["no-port-forwarding"]},

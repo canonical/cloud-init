@@ -99,7 +99,7 @@ apt:
 {% if is_rhel %}
 # Default redhat settings:
 ssh_deletekeys: true
-ssh_genkeytypes: ['rsa', 'ecdsa', 'ed25519']
+ssh_genkeytypes: ['rsa', 'ecdsa', 'ed25519', 'mldsa44-ed25519']
 syslog_fix_perms: ~
 disable_vmware_customization: false
 {% endif -%}

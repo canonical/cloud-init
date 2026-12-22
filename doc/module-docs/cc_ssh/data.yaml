@@ -79,7 +79,12 @@ cc_ssh:
 
     - ecdsa
     - ed25519
+    - mldsa44-ed25519 (generated only when OpenSSH 10.6 or newer is
+      installed)
     - rsa
+
+    When listing ``mldsa44-ed25519`` in ``ssh_genkeytypes``, also list another
+    type. Otherwise no host key is generated with older OpenSSH versions.
 
     Unsupported host key types for the ``ssh_keys`` and the ``ssh_genkeytypes``
     config flags are:

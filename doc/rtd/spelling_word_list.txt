@@ -118,6 +118,7 @@ microos
 miraclelinux
 mkpasswd
 mkswap
+mldsa
 mntops
 mountpoint
 mountpoints

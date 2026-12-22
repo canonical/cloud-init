@@ -23,7 +23,7 @@ ssh_key_console_blacklist: [ecdsa-sha2-nistp256]
 
 BLACKLIST_ALL_KEYS_USER_DATA = """\
 #cloud-config
-ssh_fp_console_blacklist: [ssh-ecdsa, ssh-ed25519, ssh-rsa, ecdsa-sha2-nistp256]
+ssh_fp_console_blacklist: [ssh-ecdsa, ssh-ed25519, ssh-mldsa44-ed25519, ssh-rsa, ecdsa-sha2-nistp256]
 """  # noqa: E501
 
 DISABLED_USER_DATA = """\
