@@ -49,6 +49,10 @@ VALID_KEY_TYPES = (
     "sk-ssh-ed25519@openssh.com",
     "ssh-ed25519-cert-v01@openssh.com",
     "ssh-ed25519",
+    "ssh-mldsa44-ed25519-cert",
+    "ssh-mldsa44-ed25519",
+    "ssh-mldsa87-p384-cert",
+    "ssh-mldsa87-p384",
     "ssh-rsa-cert-v01@openssh.com",
     "ssh-rsa",
     "ssh-xmss-cert-v01@openssh.com",
@@ -467,7 +471,14 @@ def setup_user_keys(keys, username, options=None):
     parser = AuthKeyLineParser()
     key_entries = []
     for k in keys:
-        key_entries.append(parser.parse(str(k), options=options))
+        entry = parser.parse(str(k), options=options)
+        if not entry.valid() and str(k).strip() and not str(k).startswith("#"):
+            LOG.warning(
+                "Skipping an ssh authorized key for user %s: unrecognized key"
+                " type or format",
+                username,
+            )
+        key_entries.append(entry)
 
     # Extract the old and make the new
     auth_key_fn, auth_key_entries = extract_authorized_keys(username)
