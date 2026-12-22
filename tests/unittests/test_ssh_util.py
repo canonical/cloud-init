@@ -1,5 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
+import logging
 import os
 import stat
 from functools import partial
@@ -163,6 +164,22 @@ VALID_CONTENT = {
         "c2gtZWQyNTUxOQAAACBThupGO0X+FLQhbz8CoKPwc7V3JNsQuGtlsgN+F7SMGQA"
         "AAFMAAAALc3NoLWVkMjU1MTkAAABABGTn+Bmz86Ajk+iqKCSdP5NClsYzn4alJd"
         "0V5bizhP0Kumc/HbqQfSt684J1WdSzih+EjvnTgBhK9jTBKb90AQ=="
+    ),
+    "ssh-mldsa44-ed25519": (
+        "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA5vnf402KSS7+u01Wy0CDdPz5VPz"
+        "6f5ZiaMjw//F+fA/4KTsZuNZHhYpCEsN4LHoiOfqMKVurC9OwvGSttaW8rTYQXX"
+    ),
+    "ssh-mldsa44-ed25519-cert": (
+        "AAAAGHNzaC1tbGRzYTQ0LWVkMjU1MTktY2VydAAAACCE7wnJgcI0Gql3uCR1KX9"
+        "pt2sYJ0UxPDHhis6Ai40LkwAABUDm+d/jTYpJLv67TVbLQIN0/PlU/Pp/lmJoyP"
+    ),
+    "ssh-mldsa87-p384": (
+        "AAAAEHNzaC1tbGRzYTg3LXAzODQAAAqF2YeFUSlb3gjC4czMUyd6WPFWIcfjga6"
+        "D3Zfp5hEJWFiM7lGuGx9i/AG1r5Vfkhey5Fjdx4QZ6rIqjyrZgFOCWlkTdcK4WW"
+    ),
+    "ssh-mldsa87-p384-cert": (
+        "AAAAFXNzaC1tbGRzYTg3LXAzODQtY2VydAAAACC+DLP6ZvZRsbWEeJSXtY1frFf"
+        "NFdL7pQPh5XhBPtNjWwAACoXZh4VRKVveCMLhzMxTJ3pY8VYhx+OBroPdl+nmEQ"
     ),
     "sk-ssh-ed25519@openssh.com": (
         "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAICFo/k5LU8863u66YC9"
@@ -1617,3 +1634,30 @@ class TestMultipleSshAuthorizedKeysFile:
 
         self.execute_and_check(user_bobby, sshd_config, authorized_keys, keys)
         self.execute_and_check(user_suzie, sshd_config, authorized_keys2, keys)
+
+
+class TestSetupUserKeys:
+    @mock.patch(M_PATH + "util.write_file")
+    @mock.patch(M_PATH + "util.SeLinuxGuard")
+    @mock.patch(M_PATH + "extract_authorized_keys")
+    def test_writes_hybrid_post_quantum_keys_and_warns_on_unknown_types(
+        self, m_extract, m_guard, m_write, tmp_path, caplog
+    ):
+        """An ssh-mldsa44-ed25519 key is written; an unknown type is logged."""
+        auth_keys = str(tmp_path / ".ssh" / "authorized_keys")
+        m_extract.return_value = (auth_keys, [])
+        ktype = "ssh-mldsa44-ed25519"
+        hybrid = " ".join((ktype, VALID_CONTENT[ktype], "u@h"))
+        unknown = " ".join(("ssh-future-type", VALID_CONTENT["rsa"], "u@h"))
+
+        with caplog.at_level(logging.WARNING):
+            ssh_util.setup_user_keys([hybrid, unknown], "tuser")
+
+        written = m_write.call_args[0][1]
+        assert hybrid in written
+        assert "ssh-future-type" not in written
+        assert (
+            "Skipping an ssh authorized key for user tuser: unrecognized key"
+            " type or format"
+        ) in caplog.text
+        assert VALID_CONTENT["rsa"] not in caplog.text
