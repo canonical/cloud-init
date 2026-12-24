@@ -17,7 +17,7 @@ M_PATH = "cloudinit.distros.netbsd."
 
 class TestNetBSD:
     @mock.patch(M_PATH + "subp.subp")
-    def test_add_user(self, m_subp):
+    def test_add_user(self, m_subp: mock.MagicMock) -> None:
         distro = get_distro("netbsd")
         distro.add_user("me2", groups=[], uid=1234, default=False)
         assert [
@@ -27,7 +27,9 @@ class TestNetBSD:
         ] == m_subp.call_args_list
 
     @mock.patch(M_PATH + "subp.subp")
-    def test_unlock_passwd(self, m_subp, caplog):
+    def test_unlock_passwd(
+        self, m_subp: mock.MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
         distro = get_distro("netbsd")
         distro.unlock_passwd("me2")
         assert [
@@ -37,16 +39,15 @@ class TestNetBSD:
 
 @pytest.mark.parametrize("with_pkgin", (True, False))
 @mock.patch("cloudinit.distros.netbsd.os")
-def test_init(m_os, with_pkgin):
+def test_init(m_os: mock.MagicMock, with_pkgin: bool) -> None:
     print(with_pkgin)
     m_os.path.exists.return_value = with_pkgin
-    cfg = {}
 
     # patch ifconfig -a
     with mock.patch(
         "cloudinit.distros.networking.subp.subp", return_value=("", None)
     ):
-        distro = cloudinit.distros.netbsd.NetBSD("netbsd", cfg, None)
+        distro = cloudinit.distros.netbsd.NetBSD("netbsd", {}, None)
     expectation = ["pkgin", "-y", "full-upgrade"] if with_pkgin else None
     assert distro.pkg_cmd_upgrade_prefix == expectation
     assert [mock.call("/usr/pkg/bin/pkgin")] == m_os.path.exists.call_args_list
