@@ -126,7 +126,6 @@ module = [
     "tests.unittests.test_net_activators",
     "tests.unittests.test_stages",
     "tests.unittests.test_subp",
-    "tests.unittests.test_upgrade",
     "tests.unittests.test_url_helper",
     "tests.unittests.test_util",
 
