@@ -5,7 +5,9 @@
 
 import json
 import os
+import shutil
 import stat
+from contextlib import ExitStack
 from unittest import mock
 
 import pytest
@@ -739,3 +741,321 @@ class TestInit_InitializeFilesystem:
 )
 def test_strictest_permissions(mode_1, mode_2, expected):
     assert expected == stages.Init._get_strictest_mode(mode_1, mode_2)
+
+
+class _RebootTestDataSource(DataSource):
+    """Minimal DataSource exercising real get_data/update_metadata paths."""
+
+    dsname = "RebootTest"
+    expected_netcfg = {"version": 2, "ethernets": {"eth0": {"dhcp4": True}}}
+
+    def __init__(self, sys_cfg, distro, paths):
+        super().__init__(sys_cfg, distro, paths)
+        self.metadata = {"instance-id": TEST_INSTANCE_ID}
+
+    def _get_data(self) -> bool:
+        self.metadata = {"instance-id": TEST_INSTANCE_ID}
+        return True
+
+    def _get_network_config(self):
+        return self.expected_netcfg
+
+
+class TestInitBootMetadataFetch:
+    """Regression tests for GH-5114: avoid duplicate BOOT fetch on reboot."""
+
+    @pytest.fixture
+    def boot_runner(self, paths):
+        def make_cfg(updates=None):
+            cfg = {
+                "system_info": {
+                    "distro": "ubuntu",
+                    "paths": {
+                        "cloud_dir": paths.cloud_dir,
+                        "run_dir": paths.run_dir,
+                    },
+                }
+            }
+            if updates is not None:
+                cfg["updates"] = updates
+            return cfg
+
+        # Populate persisted instance-id and obj.pkl cache from a prior boot.
+        prior_cfg = make_cfg()
+        prior_init = stages.Init(ds_deps=[sources.DEP_FILESYSTEM])
+        prior_init._cfg = prior_cfg
+        prior_init.initialize()
+        prior_init.datasource = _RebootTestDataSource(
+            prior_cfg, prior_init.distro, prior_init.paths
+        )
+        prior_init._paths = None
+        prior_init.instancify()
+
+        # Simulate reboot: clear /run/cloud-init.
+        shutil.rmtree(paths.run_dir)
+        os.makedirs(paths.run_dir)
+
+        def run(
+            updates=None,
+            *,
+            check_instance_id_val=False,
+            fallback_allowed=False,
+            get_data_ok=True,
+            second_apply_after_sem_clear=False,
+            disable_first_apply=False,
+        ):
+            cfg = make_cfg(updates=updates)
+            init = stages.Init(ds_deps=[sources.DEP_FILESYSTEM])
+            init._cfg = cfg
+            init.initialize()
+            with ExitStack() as stack:
+                stack.enter_context(
+                    mock.patch.object(
+                        stages.Init,
+                        "_read_cfg",
+                        side_effect=lambda *a, **kw: dict(cfg),
+                    )
+                )
+                stack.enter_context(
+                    mock.patch.object(
+                        init, "_get_datasources", return_value=([], [])
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        M_PATH + "sources.list_sources",
+                        return_value=[_RebootTestDataSource],
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        M_PATH + "cmdline.read_kernel_cmdline_config",
+                        return_value={},
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        M_PATH + "cmdline.read_initramfs_config",
+                        return_value={},
+                    )
+                )
+                stack.enter_context(
+                    mock.patch("cloudinit.util._get_cmdline", return_value="")
+                )
+                stack.enter_context(
+                    mock.patch(
+                        "cloudinit.util.is_container", return_value=False
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        "cloudinit.distros.networking.Networking"
+                        ".wait_for_physdevs"
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        "cloudinit.distros.networking.Networking"
+                        ".apply_network_config_names"
+                    )
+                )
+                stack.enter_context(
+                    mock.patch(
+                        "cloudinit.distros.networking.LinuxNetworking"
+                        ".apply_network_config_names"
+                    )
+                )
+                m_apply_net = stack.enter_context(
+                    mock.patch(
+                        "cloudinit.distros.ubuntu.Distro.apply_network_config",
+                        return_value=True,
+                    )
+                )
+                m_get_data = stack.enter_context(
+                    mock.patch.object(
+                        DataSource,
+                        "get_data",
+                        autospec=True,
+                        side_effect=DataSource.get_data,
+                    )
+                )
+                stack.enter_context(
+                    mock.patch.object(
+                        _RebootTestDataSource,
+                        "check_instance_id",
+                        return_value=check_instance_id_val,
+                    )
+                )
+                if fallback_allowed:
+                    stack.enter_context(
+                        mock.patch.object(
+                            _RebootTestDataSource,
+                            "check_if_fallback_is_allowed",
+                            return_value=True,
+                        )
+                    )
+                if not get_data_ok:
+                    stack.enter_context(
+                        mock.patch.object(
+                            _RebootTestDataSource,
+                            "_get_data",
+                            return_value=False,
+                        )
+                    )
+
+                init.fetch(existing="check")
+                init.instancify()
+                if disable_first_apply:
+                    with mock.patch.object(
+                        init,
+                        "_find_networking_config",
+                        return_value=(None, "disabled"),
+                    ):
+                        init.apply_network_config(bring_up=False)
+                    init.apply_network_config(bring_up=False)
+                else:
+                    init.apply_network_config(bring_up=False)
+                    if second_apply_after_sem_clear:
+                        sem = init._get_per_boot_network_semaphore()
+                        sem.semaphore.clear(*sem.args)
+                        init.apply_network_config(bring_up=False)
+            return init, m_get_data, m_apply_net
+
+        return run
+
+    @pytest.mark.parametrize(
+        "default_events, updates",
+        [
+            pytest.param(
+                {
+                    EventScope.NETWORK: {
+                        EventType.BOOT_NEW_INSTANCE,
+                        EventType.BOOT,
+                    }
+                },
+                None,
+                id="default_boot",
+            ),
+            pytest.param(
+                {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE}},
+                {"network": {"when": ["boot"]}},
+                id="user_boot",
+            ),
+        ],
+    )
+    def test_invalid_cache_boot_enabled_fetches_once(
+        self, boot_runner, default_events, updates
+    ):
+        """Fresh discovery on reboot must not re-fetch metadata for BOOT."""
+        with mock.patch.dict(
+            _RebootTestDataSource.default_update_events,
+            default_events,
+        ):
+            init, m_get_data, m_apply_net = boot_runner(updates=updates)
+
+        assert not init.ds_restored
+        assert not init.is_new_instance()
+        assert 1 == m_get_data.call_count
+        assert [
+            mock.call(_RebootTestDataSource.expected_netcfg, bring_up=False)
+        ] == m_apply_net.call_args_list
+
+    @mock.patch.dict(
+        _RebootTestDataSource.default_update_events,
+        {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE, EventType.BOOT}},
+    )
+    def test_valid_cache_boot_enabled_refreshes_once(self, boot_runner):
+        """Valid restored cache with BOOT enabled must still refresh once."""
+        init, m_get_data, m_apply_net = boot_runner(check_instance_id_val=True)
+
+        assert init.ds_restored
+        assert not init.is_new_instance()
+        assert 1 == m_get_data.call_count
+        assert [
+            mock.call(_RebootTestDataSource.expected_netcfg, bring_up=False)
+        ] == m_apply_net.call_args_list
+
+    @mock.patch.dict(
+        _RebootTestDataSource.default_update_events,
+        {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE}},
+    )
+    @mock.patch.dict(
+        _RebootTestDataSource.supported_update_events,
+        {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE}},
+    )
+    def test_invalid_cache_unsupported_boot_skips_network_apply(
+        self, boot_runner
+    ):
+        """Enabled but unsupported BOOT must not apply network config."""
+        init, m_get_data, m_apply_net = boot_runner(
+            updates={"network": {"when": ["boot"]}}
+        )
+
+        assert not init.ds_restored
+        assert 1 == m_get_data.call_count
+        assert 0 == m_apply_net.call_count
+
+    @mock.patch.dict(
+        _RebootTestDataSource.default_update_events,
+        {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE, EventType.BOOT}},
+    )
+    def test_fallback_restoration_still_attempts_boot_refresh(
+        self, boot_runner
+    ):
+        """Fallback cache restore after failed discovery is not fresh."""
+        init, m_get_data, m_apply_net = boot_runner(
+            fallback_allowed=True, get_data_ok=False
+        )
+
+        assert not init.ds_restored
+        assert 2 == m_get_data.call_count
+        assert 0 == m_apply_net.call_count
+
+    @mock.patch.dict(
+        _RebootTestDataSource.default_update_events,
+        {
+            EventScope.NETWORK: {
+                EventType.BOOT_NEW_INSTANCE,
+                EventType.BOOT_LEGACY,
+            }
+        },
+    )
+    def test_boot_legacy_preserves_existing_refresh_behaviour(
+        self, boot_runner
+    ):
+        """BOOT_LEGACY continues to refresh metadata and apply networking."""
+        init, m_get_data, m_apply_net = boot_runner()
+
+        assert not init.ds_restored
+        assert 2 == m_get_data.call_count
+        assert 1 == m_apply_net.call_count
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            pytest.param(
+                {"second_apply_after_sem_clear": True},
+                id="after_semaphore_clear",
+            ),
+            pytest.param(
+                {"disable_first_apply": True},
+                id="after_disabled_early_return",
+            ),
+        ],
+    )
+    @mock.patch.dict(
+        _RebootTestDataSource.default_update_events,
+        {EventScope.NETWORK: {EventType.BOOT_NEW_INSTANCE, EventType.BOOT}},
+    )
+    def test_freshness_consumed_on_first_apply_network_config(
+        self, boot_runner, kwargs
+    ):
+        """Subsequent apply_network_config calls refresh metadata."""
+        _init, m_get_data, m_apply_net = boot_runner(**kwargs)
+
+        assert 2 == m_get_data.call_count
+        assert 1 == m_apply_net.call_count or kwargs.get(
+            "second_apply_after_sem_clear"
+        )
+        if kwargs.get("second_apply_after_sem_clear"):
+            assert 2 == m_apply_net.call_count
