@@ -483,7 +483,7 @@ def get_jsonschema_validator():
         meta_schema=meta_schema,
         validators=validators,
         version="draft4",
-        **validator_kwargs,
+        **validator_kwargs,  # type: ignore[arg-type]
     )
 
     def is_valid_pre_4_0_0(self, instance, _schema=None, **__):
