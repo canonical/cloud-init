@@ -73,7 +73,9 @@ Sensitive data such as user passwords may be contained in ``instance-data``.
 ``Cloud-init`` separates this sensitive data such that is it only readable by
 root. In the case that a non-root user attempts to read sensitive
 ``instance-data``, they will receive redacted data or the same warnings and
-text that occur if a variable does not exist.
+text that occur if a variable does not exist. All datasource-crawled metadata
+scoped under the ``ds`` key is considered sensitive, so the whole ``ds`` key
+is redacted from ``instance-data`` for non-root users.
 
 Example: Cloud config with ``instance-data``
 --------------------------------------------
@@ -116,8 +118,8 @@ Example: CLI discovery of ``instance-data``
    # List all top-level instance-data keys available
    $ cloud-init query --list-keys
 
-   # Introspect nested keys on an object
-   $ cloud-init query -f "{{ds.keys()}}"
+   # Introspect nested keys on an object as root user.
+   $ sudo cloud-init query -f "{{ds.keys()}}"
    dict_keys(['meta_data', '_doc'])
 
    # Failure to reference valid dot-delimited key path on a known top-level key
@@ -125,7 +127,7 @@ Example: CLI discovery of ``instance-data``
    ERROR: instance-data 'v1' has no 'not_here'
 
    # Test expected value using valid instance-data key path
-   $ cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
+   $ sudo cloud-init query -f "My AMI: {{ds.meta_data.ami_id}}"
    My AMI: ami-0fecc35d3c8ba8d60
 
    # The --format command renders jinja templates, this can also be used
@@ -135,7 +137,7 @@ Example: CLI discovery of ``instance-data``
      - {{ val }}
      {% endfor %}
      EOF
-   $ cloud-init query --format="$( cat test-templating.yaml )"
+   $ sudo cloud-init query --format="$( cat test-templating.yaml )"
    - instance_id
    - dsmode
    - local_hostname
@@ -194,8 +196,9 @@ Datasource-specific data crawled for the specific cloud platform. It should
 closely represent the structure of the data crawled. The structure of content
 and details provided are entirely cloud-dependent. Mileage will vary
 depending on what the cloud exposes. The content exposed under the ``ds`` key
-is currently **experimental** and expected to change slightly in the upcoming
-``cloud-init`` release.
+is currently **experimental** and expected to change in the upcoming
+``cloud-init`` releases. Values under this key could contain sensitive
+information so it is only readable by root.
 
 ``sys_info``
 ^^^^^^^^^^^^
@@ -396,7 +399,9 @@ Example output:
 Example Output
 --------------
 
-Below is an example of sensitive ``instance-data`` on an EC2 instance:
+Below is an example of sensitive ``instance-data`` on an EC2 instance, as
+readable by the root user from
+:file:`/run/cloud-init/instance-data-sensitive.json`:
 
 .. sourcecode:: json
 

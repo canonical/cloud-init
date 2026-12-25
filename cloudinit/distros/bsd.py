@@ -93,6 +93,9 @@ class BSD(distros.Distro):
                 )
 
     def generate_fallback_config(self):
+        if super().fallback_config_disabled():
+            return None
+
         nconf = {"config": [], "version": 1}
         for mac, name in net.get_interfaces_by_mac().items():
             nconf["config"].append(
