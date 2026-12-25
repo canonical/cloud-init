@@ -150,6 +150,7 @@ class Init:
         # Changed only when a fetch occurs
         self.datasource: Optional[sources.DataSource] = None
         self.ds_restored = False
+        self._freshly_fetched_ds: Optional[sources.DataSource] = None
         self._previous_iid: Optional[str] = None
 
         if reporter is None:
@@ -373,6 +374,7 @@ class Init:
         if self.datasource is not None:
             return self.datasource
 
+        self._freshly_fetched_ds = None
         with events.ReportEventStack(
             name="check-cache",
             description="attempting to read from cache [%s]" % existing,
@@ -397,6 +399,7 @@ class Init:
                     pkg_list,
                     self.reporter,
                 )
+                self._freshly_fetched_ds = ds
                 util.del_file(self.paths.instance_link)
                 LOG.info("Loaded datasource %s - %s", dsname, ds)
             except sources.DataSourceNotFoundException as e:
@@ -1055,18 +1058,30 @@ class Init:
             validate_cloudconfig_schema,
         )
 
+        freshly_fetched = (
+            self.datasource is not None
+            and self._freshly_fetched_ds is self.datasource
+        )
+        # Consume freshness once per apply_network_config() evaluation.
+        self._freshly_fetched_ds = None
+
         netcfg, src = self._find_networking_config()
         if netcfg is None:
             LOG.info("network config is disabled by %s", src)
             return
 
         def event_enabled_and_metadata_updated(event_type):
-            return update_event_enabled(
+            if not update_event_enabled(
                 datasource=self.ds,
                 cfg=self.cfg,
                 event_source_type=event_type,
                 scope=EventScope.NETWORK,
-            ) and self.ds.update_metadata_if_supported([event_type])
+            ):
+                return False
+            if event_type == EventType.BOOT and freshly_fetched:
+                # Metadata was already fetched by find_source() in this Init.
+                return bool(self.ds.get_supported_events([event_type]))
+            return self.ds.update_metadata_if_supported([event_type])
 
         def should_run_on_boot_event():
             return (
