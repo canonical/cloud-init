@@ -52,6 +52,9 @@ chef:
   # 11.10 will fail if install_type is "gems" (LP: #960576)
   install_type: "packages"
 
+  # Chef license key, needed for omnibus installs (or a license_id in omnibus_url)
+  chef_license_key: "<your-chef-license-key>"
+
   # Chef settings
   server_url: "https://chef.yourorg.com:4000"
 
