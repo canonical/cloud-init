@@ -1,7 +1,6 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 
 import logging
-import warnings
 from contextlib import suppress
 from datetime import datetime, timezone
 from textwrap import dedent
@@ -255,21 +254,11 @@ class TestParseCILogLine:
             " init-local/check-cache: attempting to read from cache [check]"
         )
 
-        # Python deprecated parsing dates without a year due to ambiguous
-        # leap year behavior. Parsing dates without leap years is something
-        # that cloud-init analyze attempts to support.
-        #
-        # This test will start to fail in a future version of Python if
-        # the deprecated behavior changes in a breaking way.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=DeprecationWarning)
-            # Generate the expected value using `datetime`, so that TZ
-            # determination is consistent with the code under test.
-            date = datetime.strptime("Apr 30 19:39:11", "%b %d %H:%M:%S")
-
-        timestamp_dt = date.replace(year=datetime.now().year).replace(
-            tzinfo=timezone.utc
-        )
+        # Generate the expected value using `datetime`, so that TZ
+        # determination is consistent with the code under test.
+        timestamp_dt = datetime.strptime(
+            f"Apr 30 19:39:11 {datetime.now().year}", "%b %d %H:%M:%S %Y"
+        ).replace(tzinfo=timezone.utc)
         expected = {
             "description": "attempting to read from cache [check]",
             "event_type": "start",

@@ -10,6 +10,8 @@ import pytest
 
 from cloudinit import subp
 from cloudinit.netinfo import (
+    _netdev_info_ifconfig,
+    _netdev_info_ifconfig_netbsd,
     _netdev_info_iproute_json,
     netdev_info,
     netdev_pformat,
@@ -376,3 +378,30 @@ class TestNetInfo:
     def test_netdev_info_iproute_json(self, input, expected):
         out = _netdev_info_iproute_json(json.dumps(input))
         assert out == expected
+
+    @pytest.mark.parametrize(
+        "parser", (_netdev_info_ifconfig, _netdev_info_ifconfig_netbsd)
+    )
+    @pytest.mark.parametrize(
+        "scope", ("link", "global", "host", "site", "compat")
+    )
+    def test_netdev_info_ifconfig_scope_prefix(self, parser, scope):
+        """Only the scope: prefix is removed from the IPv6 scope."""
+        ifconfig_out = (
+            "eth0      Link encap:Ethernet  HWaddr 00:16:3e:de:51:a6\n"
+            f"          inet6 addr: fec0::5/64 Scope:{scope}\n"
+        )
+        out = parser(ifconfig_out)
+        assert out["eth0"]["ipv6"] == [{"ip": "fec0::5/64", "scope6": scope}]
+
+    def test_netdev_info_ifconfig_ipv4_prefixes(self):
+        """The addr:, Bcast: and Mask: prefixes are removed from IPv4."""
+        ifconfig_out = (
+            "eth0      Link encap:Ethernet  HWaddr 00:16:3e:de:51:a6\n"
+            "          inet addr:10.0.0.5  Bcast:10.0.0.255  "
+            "Mask:255.255.255.0\n"
+        )
+        out = _netdev_info_ifconfig(ifconfig_out)
+        assert out["eth0"]["ipv4"] == [
+            {"ip": "10.0.0.5", "bcast": "10.0.0.255", "mask": "255.255.255.0"}
+        ]

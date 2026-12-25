@@ -104,7 +104,10 @@ and applied to the system.
    default, leaving network unrendered when no other network config is
    provided. If fallback config is still desired, it can be
    enabled by providing ``disable_fallback_netcfg: false`` in
-   :file:`/etc/cloud/cloud.cfg:sys_config` settings.
+   :file:`/etc/cloud/cloud.cfg:system_info` settings.
+   On other distributions, fallback network configuration is enabled by default.
+   It can be disabled by providing ``disable_fallback_netcfg: true``
+   in :file:`/etc/cloud/cloud.cfg:system_info` settings.
 
 Network configuration sources
 =============================

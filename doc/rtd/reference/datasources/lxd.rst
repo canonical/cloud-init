@@ -35,7 +35,7 @@ one of the following keys:
   :ref:`instance-data<instance-data>` under the ``ds.config`` key. These
   key value pairs are used in jinja :ref:`cloud-config<jinja-config>`
   and :ref:`user-data scripts<jinja-script>`. These key-value pairs may be
-  inspected on a launched instance using ``cloud-init query ds.config``.
+  inspected on a launched instance using ``sudo cloud-init query ds.config``.
 
 .. note::
 
@@ -43,10 +43,11 @@ one of the following keys:
     period or hyphen cannot use dot notation to access nested values. To support dot
     notation, cloud-init provides an alias by converting each hyphen (-) and period (.)
     character to an underscore (_). This means that an instance launched with
-    ``-c user.special-key=1FE321`` can be queried using standard jinja notation,
-    ``cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use the alias
-    notation ``cloud-init query --format "{{ds.config.user_special_key}}"`` or
-    ``cloud-init query ds.config.user_special_key``.
+    ``-c user.special-key=1FE321`` can be queried as root using standard jinja notation,
+    ``sudo cloud-init query --format "{{ds.config['user.special-key']}}"`` or may use
+    the alias notation ``sudo cloud-init query --format
+    "{{ds.config.user_special_key}}"`` or
+    ``sudo cloud-init query ds.config.user_special_key``.
 
 
 Configuration

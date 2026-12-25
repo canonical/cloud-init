@@ -1,3 +1,8 @@
+26.2.1
+- feat(sources): redact 'ds' key from instance-data.json for non-root users.
+  Avoid potential leak of sensitive data such as admin_pass on config-drive
+  (CVE-2026-122155)
+
 26.2
  - refactor(azure): Extract SSH key cert handling to new certs module
    (#6802) [Peyton Robertson]
