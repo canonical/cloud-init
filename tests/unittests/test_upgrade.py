@@ -290,7 +290,7 @@ class TestUpgrade:
             # outside of __init__ so shouldn't need unpickling
             expected = {"seed_dirs", "_network_config", "_network_eni"}
         else:
-            expected = (set(),)
+            expected = set()
         missing_attrs = ds.__dict__.keys() - previous_obj_pkl.__dict__.keys()
         for attr in missing_attrs:
             assert attr in expected
