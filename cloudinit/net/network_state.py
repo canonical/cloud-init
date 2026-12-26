@@ -888,11 +888,11 @@ class NetworkStateInterpreter:
                 subnet["metric"] = overrides["route-metric"]
 
         subnets = []
-        if cfg.get("dhcp4"):
+        if util.is_true(cfg.get("dhcp4")):
             subnet = {"type": "dhcp4"}
             _add_dhcp_overrides(cfg.get("dhcp4-overrides", {}), subnet)
             subnets.append(subnet)
-        if cfg.get("dhcp6"):
+        if util.is_true(cfg.get("dhcp6")):
             subnet = {"type": "dhcp6"}
             self.use_ipv6 = True
             _add_dhcp_overrides(cfg.get("dhcp6-overrides", {}), subnet)
