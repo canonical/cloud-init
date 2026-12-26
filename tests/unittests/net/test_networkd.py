@@ -497,6 +497,26 @@ class TestNetworkdRenderState:
         assert "ens92" in rendered_content
         assert rendered_content["ens92"] == V2_CONFIG_SET_NAME_RENDERED_ETH1
 
+    @pytest.mark.parametrize(
+        "dhcp4,dhcp6,expected",
+        [("no", "no", "no"), ("yes", "no", "ipv4"), ("no", "yes", "ipv6")],
+    )
+    def test_networkd_render_v2_quoted_dhcp(self, dhcp4, dhcp6, expected):
+        config = f"""\
+network:
+  version: 2
+  ethernets:
+    eth0:
+      addresses: [192.0.2.10/24, '2001:db8::10/64']
+      dhcp4: "{dhcp4}"
+      dhcp6: "{dhcp6}"
+"""
+        with mock.patch("cloudinit.net.get_interfaces_by_mac"):
+            ns = self._parse_network_state_from_config(config)
+            rendered = networkd.Renderer()._render_content(ns)["eth0"]
+
+        assert f"DHCP={expected}" in rendered.splitlines()
+
     def test_networkd_render_dhcp_yes_with_dhcp_overrides(self):
         with mock.patch("cloudinit.net.get_interfaces_by_mac"):
             ns = self._parse_network_state_from_config(
