@@ -113,7 +113,6 @@ module = [
     "tests.unittests.sources.test_scaleway",
     "tests.unittests.sources.test_smartos",
     "tests.unittests.sources.test_upcloud",
-    "tests.unittests.sources.test_vultr",
     "tests.unittests.sources.vmware.test_vmware_config_file",
     "tests.unittests.test__init__",
     "tests.unittests.test_apport",

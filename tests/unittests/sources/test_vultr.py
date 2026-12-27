@@ -7,11 +7,14 @@
 
 import copy
 import json
+from pathlib import Path
+from types import TracebackType
+from typing import Any, Dict, List, Mapping, Optional, Type
 from unittest import mock
 
 import pytest
 
-from cloudinit import settings
+from cloudinit import helpers, settings
 from cloudinit.net.dhcp import NoDHCPLeaseError
 from cloudinit.sources import DataSourceVultr
 from cloudinit.sources.helpers import vultr
@@ -28,7 +31,7 @@ chpasswd:
 """
 
 # Vultr metadata test data
-VULTR_V1_1 = {
+VULTR_V1_1: Dict[str, Any] = {
     "bgp": {
         "ipv4": {
             "my-address": "",
@@ -75,7 +78,7 @@ VULTR_V1_1 = {
     "vendor-data": VENDOR_DATA,
 }
 
-VULTR_V1_2 = {
+VULTR_V1_2: Dict[str, Any] = {
     "bgp": {
         "ipv4": {
             "my-address": "",
@@ -138,7 +141,7 @@ VULTR_V1_2 = {
 
 SSH_KEYS_1 = ["ssh-rsa AAAAB3NzaC1y...IQQhv5PAOKaIl+mM3c= test3@key"]
 
-CLOUD_INTERFACES = {
+CLOUD_INTERFACES: vultr.NetworkConfig = {
     "version": 1,
     "config": [
         {
@@ -181,7 +184,7 @@ ORDERED_INTERFACES = ["eth0", "eth1", "eth2"]
 FILTERED_INTERFACES = ["eth1", "eth2", "eth0"]
 
 # Expected network config object from generator
-EXPECTED_VULTR_NETWORK_1 = {
+EXPECTED_VULTR_NETWORK_1: vultr.NetworkConfig = {
     "version": 1,
     "config": [
         {
@@ -201,7 +204,7 @@ EXPECTED_VULTR_NETWORK_1 = {
     ],
 }
 
-EXPECTED_VULTR_NETWORK_2 = {
+EXPECTED_VULTR_NETWORK_2: vultr.NetworkConfig = {
     "version": 1,
     "config": [
         {
@@ -249,7 +252,9 @@ INTERFACE_MAP = {
 
 class TestDataSourceVultr:
     @pytest.fixture
-    def ds(self, paths, tmp_path):
+    def ds(
+        self, paths: helpers.Paths, tmp_path: Path
+    ) -> DataSourceVultr.DataSourceVultr:
         distro = mock.MagicMock()
         distro.get_tmp_exec_path.return_value = str(tmp_path)
         return DataSourceVultr.DataSourceVultr(
@@ -260,7 +265,13 @@ class TestDataSourceVultr:
     @mock.patch("cloudinit.net.get_interfaces_by_mac")
     @mock.patch("cloudinit.sources.helpers.vultr.is_vultr")
     @mock.patch("cloudinit.sources.helpers.vultr.get_metadata")
-    def test_datasource(self, mock_getmeta, mock_isvultr, mock_netmap, ds):
+    def test_datasource(
+        self,
+        mock_getmeta: mock.MagicMock,
+        mock_isvultr: mock.MagicMock,
+        mock_netmap: mock.MagicMock,
+        ds: DataSourceVultr.DataSourceVultr,
+    ) -> None:
         mock_getmeta.return_value = VULTR_V1_2
         mock_isvultr.return_value = True
         mock_netmap.return_value = INTERFACE_MAP
@@ -272,7 +283,7 @@ class TestDataSourceVultr:
         assert VENDOR_DATA == ds.vendordata_raw
         assert EXPECTED_VULTR_NETWORK_2 == ds.network_config
 
-    def _get_metadata(self):
+    def _get_metadata(self) -> Dict[str, Any]:
         # Create v1_3
         vultr_v1_3 = VULTR_V1_2.copy()
         vultr_v1_3["cloud_interfaces"] = CLOUD_INTERFACES.copy()
@@ -286,8 +297,12 @@ class TestDataSourceVultr:
     @mock.patch("cloudinit.sources.helpers.vultr.is_vultr")
     @mock.patch("cloudinit.sources.helpers.vultr.get_metadata")
     def test_datasource_cloud_interfaces(
-        self, mock_getmeta, mock_isvultr, mock_netmap, ds
-    ):
+        self,
+        mock_getmeta: mock.MagicMock,
+        mock_isvultr: mock.MagicMock,
+        mock_netmap: mock.MagicMock,
+        ds: DataSourceVultr.DataSourceVultr,
+    ) -> None:
         mock_getmeta.return_value = self._get_metadata()
         mock_isvultr.return_value = True
         mock_netmap.return_value = INTERFACE_MAP
@@ -299,16 +314,18 @@ class TestDataSourceVultr:
 
     # Test network config generation
     @mock.patch("cloudinit.net.get_interfaces_by_mac")
-    def test_network_config(self, mock_netmap):
+    def test_network_config(self, mock_netmap: mock.MagicMock) -> None:
         mock_netmap.return_value = INTERFACE_MAP
-        interf = VULTR_V1_1["interfaces"]
+        interf: List[Dict[str, object]] = VULTR_V1_1["interfaces"]
 
         assert EXPECTED_VULTR_NETWORK_1 == vultr.generate_network_config(
             interf
         )
 
     @mock.patch("cloudinit.sources.helpers.vultr.url_helper.readurl")
-    def test_read_metadata_failure_includes_url_and_status(self, m_readurl):
+    def test_read_metadata_failure_includes_url_and_status(
+        self, m_readurl: mock.MagicMock
+    ) -> None:
         m_readurl.return_value.ok.return_value = False
         m_readurl.return_value.code = 503
 
@@ -359,9 +376,9 @@ class TestDataSourceVultr:
         ),
     )
     def test_additional_addresses_allow_missing_address_family(
-        self, interface, expected_subnet
-    ):
-        netcfg = {"subnets": []}
+        self, interface: Mapping[str, Any], expected_subnet: Dict[str, str]
+    ) -> None:
+        netcfg: Dict[str, List[Dict[str, str]]] = {"subnets": []}
 
         vultr.generate_interface_additional_addresses(interface, netcfg)
 
@@ -369,9 +386,11 @@ class TestDataSourceVultr:
 
     # Test Private Networking config generation
     @mock.patch("cloudinit.net.get_interfaces_by_mac")
-    def test_private_network_config(self, mock_netmap):
+    def test_private_network_config(self, mock_netmap: mock.MagicMock) -> None:
         mock_netmap.return_value = INTERFACE_MAP
-        interf = copy.deepcopy(VULTR_V1_2["interfaces"])
+        interf: List[Dict[str, object]] = copy.deepcopy(
+            VULTR_V1_2["interfaces"]
+        )
 
         # Test configuring
         assert EXPECTED_VULTR_NETWORK_2 == vultr.generate_network_config(
@@ -385,11 +404,16 @@ class TestDataSourceVultr:
         assert expected == vultr.generate_network_config(interf)
 
     # Override ephemeral for proper unit testing
-    def override_enter(self):
+    def override_enter(self) -> None:
         return
 
     # Override ephemeral for proper unit testing
-    def override_exit(self, excp_type, excp_value, excp_traceback):
+    def override_exit(
+        self,
+        excp_type: Optional[Type[BaseException]],
+        excp_value: Optional[BaseException],
+        excp_traceback: Optional[TracebackType],
+    ) -> None:
         return
 
     # Test interface seeking to ensure we are able to find the correct one
@@ -408,12 +432,12 @@ class TestDataSourceVultr:
     @mock.patch("cloudinit.sources.helpers.vultr.get_interface_list")
     def test_interface_seek(
         self,
-        mock_interface_list,
-        mock_read_metadata,
-        mock_isvultr,
-        mock_eph_init,
-        ds,
-    ):
+        mock_interface_list: mock.MagicMock,
+        mock_read_metadata: mock.MagicMock,
+        mock_isvultr: mock.MagicMock,
+        mock_eph_init: mock.MagicMock,
+        ds: DataSourceVultr.DataSourceVultr,
+    ) -> None:
         mock_read_metadata.return_value = json.dumps(VULTR_V1_1)
         mock_isvultr.return_value = True
         mock_interface_list.return_value = FILTERED_INTERFACES
