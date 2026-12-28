@@ -2,18 +2,21 @@
 
 import logging
 from copy import deepcopy
+from pathlib import Path
+from typing import Callable, Optional, Union
 from unittest import mock
 
 import pytest
 
-from cloudinit import cloud, helpers
-from cloudinit.config import cc_resolv_conf
+from cloudinit import cloud, distros, helpers
+from cloudinit.config import Config, cc_resolv_conf
 from cloudinit.config.cc_resolv_conf import generate_resolv_conf
 from cloudinit.config.schema import (
     SchemaValidationError,
     get_schema,
     validate_cloudconfig_schema,
 )
+from cloudinit.sources import DataSource
 from tests.helpers import cloud_init_project_dir
 from tests.unittests.helpers import skipUnlessJsonSchema
 from tests.unittests.util import MockDistro
@@ -31,15 +34,22 @@ EXPECTED_HEADER = """\
 class TestResolvConf:
     cfg = {"manage_resolv_conf": True, "resolv_conf": {}}
 
-    def call_resolv_conf_handler(self, distro, conf, paths):
-        ds = None
-        cc = cloud.Cloud(ds, paths, {}, distro, None)
+    def call_resolv_conf_handler(
+        self, distro: distros.Distro, conf: Config, paths: helpers.Paths
+    ) -> None:
+        ds = mock.Mock(spec=DataSource)
+        cc = cloud.Cloud(
+            ds, paths, {}, distro, mock.Mock(spec=helpers.Runners)
+        )
         cc_resolv_conf.handle("cc_resolv_conf", conf, cc, [])
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
     def test_resolv_conf_systemd_resolved(
-        self, m_render_to_file, Distro, paths
-    ):
+        self,
+        m_render_to_file: mock.MagicMock,
+        Distro: Callable[[str, Config], distros.Distro],
+        paths: helpers.Paths,
+    ) -> None:
         dist = Distro("photon", self.cfg)
         self.call_resolv_conf_handler(dist, self.cfg, paths)
 
@@ -48,10 +58,17 @@ class TestResolvConf:
         ] == m_render_to_file.call_args_list
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
-    def test_resolv_conf_no_param(self, m_render_to_file, caplog, paths):
+    def test_resolv_conf_no_param(
+        self,
+        m_render_to_file: mock.MagicMock,
+        caplog: pytest.LogCaptureFixture,
+        paths: helpers.Paths,
+        Distro: Callable[[str, Config], distros.Distro],
+    ) -> None:
         tmp = deepcopy(self.cfg)
         tmp.pop("resolv_conf")
-        self.call_resolv_conf_handler("photon", tmp, paths)
+        dist = Distro("photon", self.cfg)
+        self.call_resolv_conf_handler(dist, tmp, paths)
 
         assert (
             "manage_resolv_conf True but no parameters provided" in caplog.text
@@ -62,8 +79,12 @@ class TestResolvConf:
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
     def test_resolv_conf_manage_resolv_conf_false(
-        self, m_render_to_file, caplog, Distro, paths
-    ):
+        self,
+        m_render_to_file: mock.MagicMock,
+        caplog: pytest.LogCaptureFixture,
+        Distro: Callable[[str, Config], distros.Distro],
+        paths: helpers.Paths,
+    ) -> None:
         tmp = deepcopy(self.cfg)
         tmp["manage_resolv_conf"] = False
         dist = Distro("photon", self.cfg)
@@ -75,8 +96,11 @@ class TestResolvConf:
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
     def test_resolv_conf_etc_resolv_conf(
-        self, m_render_to_file, Distro, paths
-    ):
+        self,
+        m_render_to_file: mock.MagicMock,
+        Distro: Callable[[str, Config], distros.Distro],
+        paths: helpers.Paths,
+    ) -> None:
         dist = Distro("rhel", self.cfg)
         self.call_resolv_conf_handler(dist, self.cfg, paths)
 
@@ -86,12 +110,16 @@ class TestResolvConf:
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
     def test_resolv_conf_invalid_resolve_conf_fn(
-        self, m_render_to_file, caplog, Distro, tmp_path
-    ):
-        ds = None
+        self,
+        m_render_to_file: mock.MagicMock,
+        caplog: pytest.LogCaptureFixture,
+        Distro: Callable[[str, Config], distros.Distro],
+        tmp_path: Path,
+    ) -> None:
+        ds = mock.Mock(spec=DataSource)
         dist = Distro("rhel", self.cfg)
         paths = helpers.Paths({"cloud_dir": str(tmp_path)})
-        cc = cloud.Cloud(ds, paths, {}, dist, None)
+        cc = cloud.Cloud(ds, paths, {}, dist, mock.Mock(spec=helpers.Runners))
         cc.distro.resolve_conf_fn = "bla"
 
         cc_resolv_conf.handle("rhel", self.cfg, cc, [])
@@ -111,7 +139,9 @@ class TestGenerateResolvConf:
     tmpl_fn = cloud_init_project_dir("templates/resolv.conf.tmpl")
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
-    def test_dist_resolv_conf_fn(self, m_render_to_file):
+    def test_dist_resolv_conf_fn(
+        self, m_render_to_file: mock.MagicMock
+    ) -> None:
         self.dist.resolve_conf_fn = "/tmp/resolv-test.conf"
         generate_resolv_conf(
             self.tmpl_fn, mock.MagicMock(), self.dist.resolve_conf_fn
@@ -122,7 +152,9 @@ class TestGenerateResolvConf:
         ] == m_render_to_file.call_args_list
 
     @mock.patch("cloudinit.config.cc_resolv_conf.templater.render_to_file")
-    def test_target_fname_is_used_if_passed(self, m_render_to_file):
+    def test_target_fname_is_used_if_passed(
+        self, m_render_to_file: mock.MagicMock
+    ) -> None:
         path = "/use/this/path"
         generate_resolv_conf(self.tmpl_fn, mock.MagicMock(), path)
 
@@ -171,8 +203,11 @@ class TestGenerateResolvConf:
         ],
     )
     def test_flags_and_options(
-        self, m_write_file, params, expected_extra_line
-    ):
+        self,
+        m_write_file: mock.MagicMock,
+        params: dict[str, dict[str, Union[str, bool]]],
+        expected_extra_line: Optional[str],
+    ) -> None:
         target_fn = "/etc/resolv.conf"
         generate_resolv_conf(self.tmpl_fn, params, target_fn)
 
@@ -237,7 +272,9 @@ class TestResolvConfSchema:
         ],
     )
     @skipUnlessJsonSchema()
-    def test_schema_validation(self, config, error_msg):
+    def test_schema_validation(
+        self, config: Config, error_msg: Optional[str]
+    ) -> None:
         if error_msg is None:
             validate_cloudconfig_schema(config, get_schema(), strict=True)
         else:
