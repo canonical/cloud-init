@@ -526,6 +526,35 @@ class MetadataReader(BaseReader):
         )
 
 
+def _is_redundant_link(mac: str, network_json: dict, known_macs: dict) -> bool:
+    """Whether a link without a NIC only duplicates links which have one.
+
+    Some clouds list a port in network_data.json which was never plugged into
+    the instance, next to the port which was. Such a link can be left out if
+    each of its networks is also on a link whose NIC is present, and no bond
+    or VLAN is built on it.
+    """
+    links = network_json.get("links", [])
+    macs = {
+        link["id"]: (link.get("ethernet_mac_address") or "").lower()
+        for link in links
+    }
+    link_ids = {link_id for link_id, m in macs.items() if m == mac}
+    for link in links:
+        if link_ids.intersection(link.get("bond_links") or []):
+            return False
+        if link.get("vlan_link") in link_ids:
+            return False
+
+    missing, present = set(), set()
+    for network in network_json.get("networks", []):
+        if network["link"] in link_ids:
+            missing.add(network.get("network_id"))
+        elif macs.get(network["link"]) in known_macs:
+            present.add(network.get("network_id"))
+    return bool(missing) and None not in missing and missing <= present
+
+
 # Convert OpenStack ConfigDrive NetworkData json to network_config yaml
 def convert_net_json(network_json=None, known_macs=None):
     """Return a dictionary of network_config by parsing provided
@@ -777,7 +806,17 @@ def convert_net_json(network_json=None, known_macs=None):
                 util.udevadm_settle()
                 known_macs = net.get_interfaces_by_mac()
                 if mac not in known_macs:
-                    raise ValueError("Unable to find a system nic for %s" % d)
+                    if not _is_redundant_link(mac, network_json, known_macs):
+                        raise ValueError(
+                            "Unable to find a system nic for %s" % d
+                        )
+                    LOG.warning(
+                        "Ignoring a link without a system nic, its networks"
+                        " are also on another link: %s",
+                        d,
+                    )
+                    config.remove(d)
+                    continue
             d["name"] = known_macs[mac]
 
         for cfg, key, fmt, targets in link_updates:
