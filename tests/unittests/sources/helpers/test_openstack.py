@@ -1,8 +1,14 @@
 # This file is part of cloud-init. See LICENSE file for license information.
 # ./cloudinit/sources/helpers/tests/test_openstack.py
+import logging
 from unittest import mock
 
+import pytest
+
 from cloudinit.sources.helpers import openstack
+
+PRESENT_MAC = "fa:16:3e:00:00:01"
+ABSENT_MAC = "fa:16:3e:00:00:02"
 
 
 @mock.patch(
@@ -616,3 +622,122 @@ class TestConvertNetJson:
             network_json=network_json, known_macs=macs
         )
         assert expected == netcfg
+
+
+def _net_json(absent_network_id="net", present_network_id="net"):
+    """network_data with a link which has a NIC and one which has none."""
+    return {
+        "links": [
+            {
+                "id": "tap-absent",
+                "type": "phy",
+                "ethernet_mac_address": ABSENT_MAC,
+            },
+            {
+                "id": "tap-present",
+                "type": "phy",
+                "ethernet_mac_address": PRESENT_MAC,
+            },
+        ],
+        "networks": [
+            {
+                "id": "network0",
+                "link": "tap-absent",
+                "network_id": absent_network_id,
+                "type": "ipv4_dhcp",
+            },
+            {
+                "id": "network1",
+                "link": "tap-present",
+                "network_id": present_network_id,
+                "type": "ipv4_dhcp",
+            },
+        ],
+        "services": [],
+    }
+
+
+@mock.patch("cloudinit.util.udevadm_settle")
+@mock.patch(
+    "cloudinit.net.get_interfaces_by_mac",
+    return_value={PRESENT_MAC: "eth0"},
+)
+@mock.patch(
+    "cloudinit.net.is_openvswitch_internal_interface",
+    return_value=False,
+)
+class TestConvertNetJsonLinkWithoutNic:
+    @pytest.mark.parametrize("reverse", (False, True))
+    def test_redundant_link_is_ignored(
+        self, m_ovs, m_get_interfaces, m_settle, reverse, caplog
+    ):
+        net_json = _net_json()
+        if reverse:
+            net_json["links"].reverse()
+
+        with caplog.at_level(logging.WARNING):
+            config = openstack.convert_net_json(
+                network_json=net_json, known_macs={PRESENT_MAC: "eth0"}
+            )
+
+        assert [(n["name"], n["mac_address"]) for n in config["config"]] == [
+            ("eth0", PRESENT_MAC)
+        ]
+        assert "Ignoring a link without a system nic" in caplog.text
+        assert m_settle.call_count == 1
+
+    @pytest.mark.parametrize(
+        "net_json",
+        (
+            pytest.param(
+                _net_json(absent_network_id="other"), id="only-link-on-network"
+            ),
+            pytest.param(
+                _net_json(absent_network_id=None, present_network_id=None),
+                id="no-network-id",
+            ),
+        ),
+    )
+    def test_needed_link_is_still_required(
+        self, m_ovs, m_get_interfaces, m_settle, net_json
+    ):
+        with pytest.raises(ValueError, match="Unable to find a system nic"):
+            openstack.convert_net_json(
+                network_json=net_json, known_macs={PRESENT_MAC: "eth0"}
+            )
+
+    @pytest.mark.parametrize(
+        "virtual_link",
+        (
+            pytest.param(
+                {
+                    "id": "bond0",
+                    "type": "bond",
+                    "bond_links": ["tap-absent"],
+                    "bond_mode": "802.1ad",
+                    "ethernet_mac_address": "fa:16:3e:00:00:03",
+                },
+                id="bond",
+            ),
+            pytest.param(
+                {
+                    "id": "vlan0",
+                    "type": "vlan",
+                    "vlan_link": "tap-absent",
+                    "vlan_id": 101,
+                    "vlan_mac_address": "fa:16:3e:00:00:03",
+                },
+                id="vlan",
+            ),
+        ),
+    )
+    def test_link_below_a_virtual_link_is_still_required(
+        self, m_ovs, m_get_interfaces, m_settle, virtual_link
+    ):
+        net_json = _net_json()
+        net_json["links"].append(virtual_link)
+
+        with pytest.raises(ValueError, match="Unable to find a system nic"):
+            openstack.convert_net_json(
+                network_json=net_json, known_macs={PRESENT_MAC: "eth0"}
+            )
