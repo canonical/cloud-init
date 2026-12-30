@@ -147,6 +147,8 @@ if init_system == 'systemd' and is_readthedocs != 'True'
       output: '@BASENAME@',
       command: [
         render_tmpl,
+        '--libexecdir',
+        lib_exec_dir,
         '@INPUT@',
         meson.current_build_dir() / '@OUTPUT@',
       ],
@@ -174,6 +176,13 @@ if init_system == 'systemd' and is_readthedocs != 'True'
     + run_command(find, 'systemd', '-name', '*.socket', check: true).stdout().strip().split('\n'),
     install_dir: systemd_unit_dir,
     install_mode: 'rw-r--r--',
+    install_tag: 'systemd',
+  )
+
+  install_data(
+    'tools/cloud-init-stage-shim',
+    install_dir: lib_exec_dir,
+    install_mode: 'rwxr-xr-x',
     install_tag: 'systemd',
   )
 elif init_system == 'sysvinit_openrc'
