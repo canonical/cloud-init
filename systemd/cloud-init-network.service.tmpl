@@ -40,6 +40,10 @@ Conflicts=shutdown.target
 Before=shutdown.target
 Conflicts=shutdown.target
 {% endif %}
+# Ordering only (no Requires=): if cloud-init-main.service is not running
+# (e.g. failed, skipped, or already exited on post-boot re-run), the shim runs
+# this stage in its own process.
+After=cloud-init-main.service
 ConditionPathExists=!/etc/cloud/cloud-init.disabled
 ConditionKernelCommandLine=!cloud-init=disabled
 ConditionEnvironment=!KERNEL_CMDLINE=cloud-init=disabled
@@ -53,7 +57,7 @@ Type=oneshot
 # process has completed this stage. The output from the return socket is piped
 # into a shell so that the process can send a completion message (defaults to
 # "done", otherwise includes an error message) and an exit code to systemd.
-ExecStart=sh -c 'echo "start" | nc -U /run/cloud-init/share/network.sock | sh'
+ExecStart={{ libexecdir }}/cloud-init-stage-shim network
 RemainAfterExit=yes
 TimeoutSec=0
 
