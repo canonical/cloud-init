@@ -3,6 +3,8 @@
 
 import logging
 import pathlib
+import threading
+import time
 from functools import partial
 from threading import Event
 from time import process_time
@@ -686,6 +688,71 @@ class TestDualStack:
                 assert 2 == len(caplog.records)
                 assert 2 == caplog.text.count(expected_msg)
         event.set()
+
+    def test_dual_stack_retries_failed_address_while_other_hangs(self):
+        """A brief failure is not hidden by an address that never responds"""
+        event.clear()
+        attempts = []
+
+        def func(addr, _timeout):
+            if addr == "hangs":
+                event.wait(10)
+                return None
+            attempts.append(addr)
+            if len(attempts) < 3:
+                raise ConnectionRefusedError("not ready")
+            return "ready"
+
+        try:
+            result = dual_stack(
+                func,
+                ["recovers", "hangs"],
+                stagger_delay=0,
+                timeout=5,
+                retry_delay=0.01,
+            )
+        finally:
+            event.set()
+        assert ("recovers", "ready") == result
+        assert 3 == len(attempts)
+
+    def test_dual_stack_exception_then_empty_result(self):
+        """The exception is raised even if an empty result arrives after it"""
+        raised = Event()
+
+        def func(addr, _timeout):
+            if addr == "empty":
+                raised.wait(5)
+                return None
+            raised.set()
+            raise ConnectionRefusedError("not ready")
+
+        with pytest.raises(ConnectionRefusedError):
+            dual_stack(func, ["raises", "empty"], stagger_delay=0, timeout=5)
+
+    def test_dual_stack_hung_request_does_not_block_exit(self):
+        """Python waits for non-daemon threads before it exits"""
+        event.clear()
+        threads = []
+
+        def func(addr, _timeout):
+            threads.append(threading.current_thread())
+            if addr == "hangs":
+                event.wait(10)
+                return None
+            # respond only once the other request is under way
+            while len(threads) < 2:
+                time.sleep(0.01)
+            return addr
+
+        try:
+            result = dual_stack(
+                func, ["hangs", "responds"], stagger_delay=0, timeout=5
+            )
+            assert ("responds", "responds") == result
+            assert all(thread.daemon for thread in threads)
+        finally:
+            event.set()
 
     def test_dual_stack_staggered(self):
         """Assert expected call intervals occur"""

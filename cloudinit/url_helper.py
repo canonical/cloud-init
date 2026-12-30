@@ -14,9 +14,9 @@ import io
 import json
 import logging
 import os
+import queue
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from email.utils import parsedate
 from functools import partial
 from http.client import NOT_FOUND
@@ -25,6 +25,7 @@ from ssl import create_default_context
 from typing import (
     Any,
     Callable,
+    Dict,
     Iterator,
     List,
     Mapping,
@@ -627,7 +628,7 @@ def readurl(
 def _run_func_with_delay(
     func: Callable[..., Any],
     addr: str,
-    timeout: int,
+    timeout: Optional[float],
     event: threading.Event,
     delay: Optional[float] = None,
 ) -> Any:
@@ -646,7 +647,8 @@ def dual_stack(
     func: Callable[..., Any],
     addresses: List[str],
     stagger_delay: float = 0.150,
-    timeout: int = 10,
+    timeout: Optional[float] = 10,
+    retry_delay: float = 1,
 ) -> Tuple[Optional[str], Optional[UrlResponse]]:
     """execute multiple callbacks in parallel
 
@@ -654,48 +656,71 @@ def dual_stack(
     delay. The first call to return successfully is returned from this
     function and remaining unfinished calls are cancelled if they have not
     yet started
+
+    An address that raises an exception is tried again every retry_delay
+    seconds for as long as another address has yet to respond. Otherwise an
+    address that never responds would hide the recovery of one that was only
+    briefly unavailable, until timeout expires.
     """
     return_result = None
     returned_address = None
-    last_exception: Optional[BaseException] = None
-    exceptions = []
+    last_exception: Optional[Exception] = None
+    exceptions: Dict[str, Exception] = {}
     is_done = threading.Event()
+    deadline = None if timeout is None else time.monotonic() + timeout
+    completed: "queue.SimpleQueue" = queue.SimpleQueue()
 
-    # future work: add cancel_futures to Python stdlib ThreadPoolExecutor
-    # context manager implementation
-    #
-    # for now we don't use this feature since it only supports python >3.8
-    # and doesn't provide a context manager and only marginal benefit
-    executor = ThreadPoolExecutor(max_workers=len(addresses))
-    try:
-        futures = {
-            executor.submit(
-                _run_func_with_delay,
+    def time_left() -> Optional[float]:
+        if deadline is None:
+            return None
+        return max(0, deadline - time.monotonic())
+
+    def run(addr: str, timeout: Optional[float], delay: float):
+        result = None
+        exception = None
+        try:
+            result = _run_func_with_delay(
                 func=func,
                 addr=addr,
                 timeout=timeout,
                 event=is_done,
-                delay=(i * stagger_delay),
-            ): addr
-            for i, addr in enumerate(addresses)
-        }
+                delay=delay,
+            )
+        except Exception as e:
+            exception = e
+        completed.put((addr, result, exception))
+
+    def start(addr: str, timeout: Optional[float], delay: float):
+        # Python waits for ThreadPoolExecutor threads at exit, so a request
+        # that hangs would hold up the end of the boot stage. Daemon threads
+        # are not waited for.
+        threading.Thread(
+            target=run, args=(addr, timeout, delay), daemon=True
+        ).start()
+
+    # addresses which have not yet responded or raised an exception
+    unanswered = list(addresses)
+    try:
+        for i, addr in enumerate(addresses):
+            start(addr, timeout, i * stagger_delay)
 
         # handle returned requests in order of completion
-        for future in as_completed(futures, timeout=timeout):
-
-            returned_address = futures[future]
-            return_exception = future.exception()
-            if return_exception:
-                last_exception = return_exception
-                exceptions.append(last_exception)
-            else:
-                return_result = future.result()
-                if return_result:
-
-                    # communicate to other threads that they do not need to
-                    # try: this thread has already succeeded
-                    is_done.set()
-                    return (returned_address, return_result)
+        while unanswered:
+            returned_address, return_result, exception = completed.get(
+                timeout=time_left()
+            )
+            if return_result:
+                return (returned_address, return_result)
+            if returned_address in unanswered:
+                unanswered.remove(returned_address)
+            if not exception:
+                continue
+            last_exception = exceptions[returned_address] = exception
+            remaining = time_left()
+            if remaining is not None:
+                remaining -= retry_delay
+            if unanswered and (remaining is None or remaining > 0):
+                start(returned_address, remaining, retry_delay)
 
         # No success, return the last exception but log them all for
         # debugging
@@ -703,7 +728,7 @@ def dual_stack(
             LOG.debug(
                 "Exception(s) %s during request to "
                 "%s, raising last exception",
-                exceptions,
+                list(exceptions.values()),
                 returned_address,
             )
             raise last_exception
@@ -712,15 +737,16 @@ def dual_stack(
             raise ValueError("No result returned")
 
     # when max_wait expires, log but don't throw (retries happen)
-    except TimeoutError:
+    except queue.Empty:
         LOG.debug(
             "Timed out waiting for addresses: %s, "
             "exception(s) raised while waiting: %s",
             " ".join(addresses),
-            " ".join(map(str, exceptions)),
+            " ".join(map(str, exceptions.values())),
         )
     finally:
-        executor.shutdown(wait=False)
+        # communicate to other threads that they do not need to try
+        is_done.set()
 
     return (returned_address, return_result)
 
