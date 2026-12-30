@@ -9,6 +9,7 @@
 import logging
 import os
 import pwd
+import re
 from contextlib import suppress
 from typing import List, Sequence, Tuple
 
@@ -18,6 +19,11 @@ LOG = logging.getLogger(__name__)
 
 # See: man sshd_config
 DEF_SSHD_CFG = "/etc/ssh/sshd_config"
+
+# sshd_config keywords and arguments may be separated by whitespace, or by
+# optional whitespace, exactly one '=' and optional whitespace.  See the
+# "SSHD_CONFIG" section of sshd_config(5).
+_SSHD_CONFIG_LINE_RE = re.compile(r"(\S+?)(?:\s*=\s*|\s+)(.*)")
 
 # this list has been filtered out from keytypes of OpenSSH source
 # openssh-8.3p1/sshkey.c:
@@ -517,19 +523,15 @@ def parse_ssh_config_lines(lines) -> List[SshdConfigLine]:
         if not line or line.startswith("#"):
             ret.append(SshdConfigLine(line))
             continue
-        try:
-            key, val = line.split(None, 1)
-        except ValueError:
-            try:
-                key, val = line.split("=", 1)
-            except ValueError:
-                LOG.debug(
-                    'sshd_config: option "%s" has no key/value pair,'
-                    " skipping it",
-                    line,
-                )
-                continue
-        ret.append(SshdConfigLine(line, key, val))
+        match = _SSHD_CONFIG_LINE_RE.match(line)
+        if not match:
+            LOG.debug(
+                'sshd_config: option "%s" has no key/value pair,'
+                " skipping it",
+                line,
+            )
+            continue
+        ret.append(SshdConfigLine(line, match.group(1), match.group(2)))
     return ret
 
 

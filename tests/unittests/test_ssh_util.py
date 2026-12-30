@@ -470,6 +470,24 @@ class TestParseSSHConfig:
             pytest.param("Foo Bar", "foo", "Bar", id="upper-case"),
             pytest.param("foo=bar", "foo", "bar", id="lower-case-with-equals"),
             pytest.param("Foo=bar", "foo", "bar", id="upper-case-with-equals"),
+            pytest.param(
+                "foo = bar", "foo", "bar", id="lower-case-spaced-equals"
+            ),
+            pytest.param(
+                "Foo = Bar", "foo", "Bar", id="upper-case-spaced-equals"
+            ),
+            pytest.param(
+                "AuthorizedKeysFile=.ssh/a .ssh/b",
+                "authorizedkeysfile",
+                ".ssh/a .ssh/b",
+                id="equals-with-multiple-arguments",
+            ),
+            pytest.param(
+                "AuthorizedKeysFile = .ssh/a .ssh/b",
+                "authorizedkeysfile",
+                ".ssh/a .ssh/b",
+                id="spaced-equals-with-multiple-arguments",
+            ),
         ],
     )
     def test_case_config(
@@ -540,6 +558,15 @@ class TestUpdateSshConfigLines:
         extended_exlines.append(denyusers_opt)
         lines = ssh_util.parse_ssh_config_lines(list(extended_exlines))
         assert denyusers_opt not in str(lines)
+
+    def test_option_set_with_equals_is_not_rewritten(self):
+        """An option already set with '=' separators needs no update."""
+        lines = ssh_util.parse_ssh_config_lines(
+            ["PasswordAuthentication = no"]
+        )
+        assert [] == ssh_util.update_ssh_config_lines(
+            lines, {self.pwauth: "no"}
+        )
 
     def test_single_option_updated(self):
         """A single update should have change made and line updated."""
