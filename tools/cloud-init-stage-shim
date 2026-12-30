@@ -1,0 +1,62 @@
+#!/bin/sh
+# This file is part of cloud-init. See LICENSE file for license information.
+
+# Usage: cloud-init-stage-shim <local|network|config|final>
+#
+# Runs a cloud-init boot stage while preserving per-stage systemd ordering.
+# Normally it sends "start" over the stage's Unix socket to
+# cloud-init-main.service (cloud-init --all-stages) and runs the returned
+# completion snippet so the stage's exit code reaches systemd.
+#
+# If cloud-init-main.service is not active (for example, it failed to start,
+# was skipped, or already exited when a stage is re-run after boot), the shim
+# stops it if needed and runs the stage in its own cloud-init process.
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: $0 <local|network|config|final>" >&2
+    exit 2
+fi
+
+stage="$1"
+run_dir="${CLOUD_INIT_RUN_DIR:-/run/cloud-init}"
+sock="${run_dir}/share/${stage}.sock"
+main="cloud-init-main.service"
+cloud_init="${CLOUD_INIT_BIN:-/usr/bin/cloud-init}"
+
+case "${stage}" in
+    local) legacy="init --local" ;;
+    network) legacy="init" ;;
+    config) legacy="modules --mode=config" ;;
+    final) legacy="modules --mode=final" ;;
+    *)
+        echo "usage: $0 <local|network|config|final>" >&2
+        exit 2
+        ;;
+esac
+
+log() {
+    echo "cloud-init-stage-shim (${stage}): $*" >&2
+}
+
+state="$(systemctl is-active "${main}")"
+if [ "${state}" != "active" ]; then
+    log "${main} is ${state:-unknown}; running stage in its own process"
+    # No-op if already stopped; otherwise wait until it exits so only one
+    # cloud-init process runs at a time.
+    systemctl stop "${main}"
+    # shellcheck disable=SC2086 # ${legacy} is an intentional argument list.
+    exec "${cloud_init}" ${legacy}
+fi
+
+# printf avoids sending a trailing newline past the 5-byte "start" command.
+reply="$(printf start | nc -U "${sock}")"
+rc=$?
+
+# An empty reply means cloud-init-main.service closed the socket without
+# finishing the stage (or nc failed to connect). Fail instead of exiting 0.
+if [ -z "${reply}" ]; then
+    log "no reply from ${sock} (exit code ${rc})"
+    exit 1
+fi
+
+printf '%s' "${reply}" | sh

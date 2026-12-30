@@ -63,6 +63,28 @@ class TestRenderCloudCfg:
             init_cfg = stream.readlines()
         assert 'command="/usr/local/lib/cloud-init/ds-identify"\n' in init_cfg
 
+    def test_libexecdir_sets_systemd_shim_path_subp(self, tmpdir):
+        outfile = tmpdir.join("cloud-config.service").strpath
+        tmpl = cloud_init_project_dir("systemd/cloud-config.service.tmpl")
+
+        subp.subp(
+            self.cmd
+            + [
+                "--variant",
+                "ubuntu",
+                "--libexecdir",
+                "/usr/lib/cloud-init",
+                tmpl,
+                outfile,
+            ]
+        )
+        with open(outfile) as stream:
+            unit = stream.read()
+        assert (
+            "ExecStart=/usr/lib/cloud-init/cloud-init-stage-shim config\n"
+            in unit
+        )
+
     @pytest.mark.parametrize("variant", (DISTRO_VARIANTS))
     def test_variant_sets_distro_in_cloud_cfg(self, variant, tmpdir):
         """Testing parametrized inputs with imported function saves ~0.5s per

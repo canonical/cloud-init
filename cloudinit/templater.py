@@ -14,6 +14,7 @@
 
 import collections
 import logging
+import os
 import re
 import sys
 
@@ -191,9 +192,17 @@ def render_string(content, params):
     return renderer(content, params)
 
 
-def render_template(variant, template, output, is_yaml, prefix=None):
+def render_template(
+    variant, template, output, is_yaml, prefix=None, libexecdir=None
+):
     contents = util.load_text_file(template)
-    tpl_params = {"variant": variant, "prefix": prefix}
+    if libexecdir is None:
+        libexecdir = os.path.join(prefix or "/usr", "libexec", "cloud-init")
+    tpl_params = {
+        "variant": variant,
+        "prefix": prefix,
+        "libexecdir": libexecdir,
+    }
     contents = (render_string(contents, tpl_params)).rstrip() + "\n"
     if is_yaml:
         out = util.load_yaml(contents, default=True)
