@@ -16,7 +16,7 @@ Type=oneshot
 # process has completed this stage. The output from the return socket is piped
 # into a shell so that the process can send a completion message (defaults to
 # "done", otherwise includes an error message) and an exit code to systemd.
-ExecStart=sh -c 'echo "start" | nc -U /run/cloud-init/share/config.sock | sh'
+ExecStart=sh -c 'reply=$(echo "start" | nc -U /run/cloud-init/share/config.sock); [ -n "$$reply" ] || { echo "cloud-init: no reply from config.sock" >&2; exit 1; }; printf "%%s" "$$reply" | sh'
 RemainAfterExit=yes
 TimeoutSec=0
 
