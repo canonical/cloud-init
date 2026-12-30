@@ -30,7 +30,10 @@ Type=notify
 ExecStart=/usr/bin/cloud-init --all-stages
 KillMode=process
 TasksMax=infinity
-TimeoutStartSec=infinity
+# cloud-init-main sends READY=1 as soon as it binds the stage sockets (before
+# running any stage). Fail visibly rather than hang boot indefinitely if it
+# never reaches readiness.
+TimeoutStartSec=5min
 {% if variant in ["almalinux", "azurelinux", "cloudlinux", "rhel"] %}
 ExecStartPre=/sbin/restorecon /run/cloud-init
 {% endif %}
