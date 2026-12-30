@@ -49,8 +49,18 @@ if [ "${state}" != "active" ]; then
 fi
 
 # printf avoids sending a trailing newline past the 5-byte "start" command.
-reply="$(printf start | nc -U "${sock}")"
-rc=$?
+if command -v nc > /dev/null 2>&1; then
+    reply="$(printf start | nc -U "${sock}")"
+    rc=$?
+elif command -v socat > /dev/null 2>&1; then
+    # ignoreeof keeps the connection open after stdin drains (like nc -U),
+    # and -t 0 exits as soon as cloud-init-main closes the socket.
+    reply="$(printf start | socat -t 0 -,ignoreeof "UNIX-CONNECT:${sock}")"
+    rc=$?
+else
+    log "neither nc nor socat is available"
+    exit 127
+fi
 
 # An empty reply means cloud-init-main.service closed the socket without
 # finishing the stage (or nc failed to connect). Fail instead of exiting 0.

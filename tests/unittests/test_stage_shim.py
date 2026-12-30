@@ -25,6 +25,7 @@ def _setup_fake_env(
     main_state: str = "active",
     cloud_init_rc: int = 0,
     include_nc: bool = True,
+    include_socat: bool = False,
 ) -> Tuple[Dict[str, str], Path, Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -55,6 +56,10 @@ exit {cloud_init_rc}
         nc_path = shutil.which("nc")
         if nc_path:
             os.symlink(nc_path, bin_dir / "nc")
+    if include_socat:
+        socat_path = shutil.which("socat")
+        if socat_path:
+            os.symlink(socat_path, bin_dir / "socat")
     for tool in ("printf", "sh"):
         tool_path = shutil.which(tool)
         if tool_path:
@@ -188,4 +193,56 @@ class TestStageShim:
             check=False,
         )
         assert res.returncode == 1
+        assert not cloud_init_log.exists()
+
+    @pytest.mark.skipif(
+        shutil.which("socat") is None, reason="socat not installed"
+    )
+    @pytest.mark.parametrize(
+        "reply,expected_rc",
+        [
+            (b"echo 'done'; exit 0;", 0),
+            (b"echo 'err'; exit 2;", 2),
+            (None, 1),
+        ],
+    )
+    def test_socat_fallback(
+        self,
+        tmp_path: Path,
+        reply: Optional[bytes],
+        expected_rc: int,
+    ) -> None:
+        env, _, cloud_init_log = _setup_fake_env(
+            tmp_path, main_state="active", include_nc=False, include_socat=True
+        )
+        sock_path = Path(env["CLOUD_INIT_RUN_DIR"]) / "share" / "local.sock"
+        received: List[bytes] = []
+        thread = _serve_once(sock_path, reply, received)
+
+        res = subprocess.run(
+            [SHIM, "local"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        thread.join(timeout=5)
+        assert received == [b"start"]
+        assert res.returncode == expected_rc
+        assert not cloud_init_log.exists()
+
+    def test_no_socket_client_fails(self, tmp_path: Path) -> None:
+        env, _, cloud_init_log = _setup_fake_env(
+            tmp_path, main_state="active", include_nc=False
+        )
+        res = subprocess.run(
+            [SHIM, "local"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert res.returncode == 127
         assert not cloud_init_log.exists()
