@@ -114,7 +114,8 @@ users:
 #         Note: Please double check your syntax and make sure it is valid.
 #               cloud-init does not parse/check the syntax of the sudo
 #               directive.
-#   system: Create the user as a system user. This means no home directory.
+#   system: Create the user as a system user. The home directory is not
+#           created unless homedir is specified.
 #   snapuser: Create a Snappy (Ubuntu-Core) user via the snap create-user
 #             command available on Ubuntu systems.  If the user has an account
 #             on the Ubuntu SSO, specifying the email will allow snap to

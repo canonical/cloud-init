@@ -160,6 +160,32 @@ class TestCreateUser:
                 id="system_user_snappy",
             ),
             pytest.param(
+                {"system": True, "homedir": "/home/foo"},
+                False,
+                [
+                    _useradd2call(
+                        [USER, "--home", "/home/foo", "--system", "-m"]
+                    ),
+                    mock.call(["passwd", "-l", USER]),
+                ],
+                id="system_user_with_homedir",
+            ),
+            pytest.param(
+                {
+                    "system": True,
+                    "homedir": "/home/foo",
+                    "no_create_home": True,
+                },
+                False,
+                [
+                    _useradd2call(
+                        [USER, "--home", "/home/foo", "--system", "-M"]
+                    ),
+                    mock.call(["passwd", "-l", USER]),
+                ],
+                id="system_user_with_homedir_and_no_create_home",
+            ),
+            pytest.param(
                 {"create_no_home": False},
                 False,
                 [
