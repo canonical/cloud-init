@@ -108,13 +108,20 @@ class TestHandleSSHPwauth:
         """If value is a valid changed value, then update will be called."""
         cloud = get_cloud("ubuntu")
         upname = f"{MODPATH}update_ssh_config"
-        optname = "PasswordAuthentication"
-        for _, value in enumerate(util.FALSE_STRINGS + util.TRUE_STRINGS, 1):
-            optval = "yes" if value in util.TRUE_STRINGS else "no"
+        for value in util.FALSE_STRINGS:
             with mock.patch(upname, return_value=False) as m_update:
                 setpass.handle_ssh_pwauth(value, cloud.distro)
-                assert (
-                    mock.call({optname: optval}) == m_update.call_args_list[-1]
+                assert m_update.call_args == mock.call(
+                    {
+                        "PasswordAuthentication": "no",
+                        "KbdInteractiveAuthentication": "no",
+                    }
+                )
+        for value in util.TRUE_STRINGS:
+            with mock.patch(upname, return_value=False) as m_update:
+                setpass.handle_ssh_pwauth(value, cloud.distro)
+                assert m_update.call_args == mock.call(
+                    {"PasswordAuthentication": "yes"}
                 )
 
 
