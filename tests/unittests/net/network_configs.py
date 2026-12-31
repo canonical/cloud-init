@@ -2307,6 +2307,12 @@ pre-down route del -net 10.0.0.0/8 gw 11.0.0.1 metric 3 || true
                 ONBOOT=yes
                 TYPE=InfiniBand
                 USERCTL=no"""),
+            "route-eth0": textwrap.dedent("""\
+                ADDRESS0=10.0.0.0
+                GATEWAY0=11.0.0.1
+                NETMASK0=255.0.0.0
+                METRIC0=3
+                """),
         },
         "expected_network_manager": {
             "cloud-init-eth3.nmconnection": textwrap.dedent("""\
