@@ -162,6 +162,19 @@ class Route(ConfigMap):
     def is_ipv6_route(self, address):
         return ":" in address
 
+    def has_routes(self, proto="ipv4"):
+        if proto not in ["ipv4", "ipv6"]:
+            raise ValueError("Unknown protocol '%s'" % (str(proto)))
+        for key, value in self._conf.items():
+            if "ADDRESS" not in key:
+                continue
+            address_value = str(value)
+            if (proto == "ipv4" and not self.is_ipv6_route(address_value)) or (
+                proto == "ipv6" and self.is_ipv6_route(address_value)
+            ):
+                return True
+        return False
+
     def to_string(self, proto="ipv4"):
         # only accept ipv4 and ipv6
         if proto not in ["ipv4", "ipv6"]:
@@ -616,6 +629,68 @@ class Renderer(renderer.Renderer):
                         iface_cfg["DNS" + str(i)] = k
 
     @classmethod
+    def _render_route(
+        cls,
+        iface_cfg,
+        route_cfg,
+        route,
+        is_ipv6,
+        is_ipv6_subnet,
+        subnet_ipv4,
+        subnet_ipv6,
+        is_dynamic_subnet,
+        flavor,
+    ):
+        # Any dynamic configuration method, slaac, dhcpv6-stateful/
+        # stateless should get router information from router RA's.
+        if _is_default_route(route) and not is_dynamic_subnet:
+            if (subnet_ipv4 and route_cfg.has_set_default_ipv4) or (
+                subnet_ipv6 and route_cfg.has_set_default_ipv6
+            ):
+                raise ValueError(
+                    "Duplicate declaration of default "
+                    "route found for interface '%s'" % (iface_cfg.name)
+                )
+            # NOTE that instead of defining the route0 settings,
+            # the owning interface provides the default route.
+
+            # TODO(harlowja): add validation that no other iface has
+            # also provided the default route?
+            iface_cfg["DEFROUTE"] = True
+            if iface_cfg["BOOTPROTO"] in ("dhcp", "dhcp4"):
+                iface_cfg["DHCLIENT_SET_DEFAULT_ROUTE"] = True
+            if "gateway" in route:
+                if is_ipv6:
+                    iface_cfg["IPV6_DEFAULTGW"] = route["gateway"]
+                    route_cfg.has_set_default_ipv6 = True
+                else:
+                    iface_cfg["GATEWAY"] = route["gateway"]
+                    route_cfg.has_set_default_ipv4 = True
+            if "metric" in route:
+                if flavor == "rhel":
+                    if is_ipv6_subnet:
+                        iface_cfg["IPV6_ROUTE_METRIC"] = route["metric"]
+                    else:
+                        iface_cfg["IPV4_ROUTE_METRIC"] = route["metric"]
+                else:
+                    iface_cfg["METRIC"] = route["metric"]
+
+        else:
+            # add default routes only to ifcfg files, not
+            # to route-* or route6-*
+            for old_key, new_name in [
+                ("gateway", "GATEWAY"),
+                ("metric", "METRIC"),
+                ("prefix", "PREFIX"),
+                ("netmask", "NETMASK"),
+                ("network", "ADDRESS"),
+            ]:
+                if old_key in route:
+                    new_key = f"{new_name}{route_cfg.last_idx}"
+                    route_cfg[new_key] = route[old_key]
+            route_cfg.last_idx += 1
+
+    @classmethod
     def _render_subnet_routes(cls, iface_cfg, route_cfg, subnets, flavor):
         # TODO(rjschwei): route configuration on SUSE distro happens via
         # ifroute-* files, see lp#1812117. SUSE currently carries a local
@@ -628,64 +703,43 @@ class Renderer(renderer.Renderer):
                 is_ipv6 = subnet.get("ipv6") or is_ipv6_address(
                     route["gateway"]
                 )
+                cls._render_route(
+                    iface_cfg,
+                    route_cfg,
+                    route,
+                    is_ipv6=is_ipv6,
+                    is_ipv6_subnet=subnet_is_ipv6(subnet),
+                    subnet_ipv4=subnet.get("ipv4"),
+                    subnet_ipv6=subnet.get("ipv6"),
+                    is_dynamic_subnet=subnet_type in IPV6_DYNAMIC_TYPES,
+                    flavor=flavor,
+                )
 
-                # Any dynamic configuration method, slaac, dhcpv6-stateful/
-                # stateless should get router information from router RA's.
-                if (
-                    _is_default_route(route)
-                    and subnet_type not in IPV6_DYNAMIC_TYPES
-                ):
-                    if (
-                        subnet.get("ipv4") and route_cfg.has_set_default_ipv4
-                    ) or (
-                        subnet.get("ipv6") and route_cfg.has_set_default_ipv6
-                    ):
-                        raise ValueError(
-                            "Duplicate declaration of default "
-                            "route found for interface '%s'" % (iface_cfg.name)
-                        )
-                    # NOTE that instead of defining the route0 settings,
-                    # the owning interface provides the default route.
-
-                    # TODO(harlowja): add validation that no other iface has
-                    # also provided the default route?
-                    iface_cfg["DEFROUTE"] = True
-                    if iface_cfg["BOOTPROTO"] in ("dhcp", "dhcp4"):
-                        iface_cfg["DHCLIENT_SET_DEFAULT_ROUTE"] = True
-                    if "gateway" in route:
-                        if is_ipv6:
-                            iface_cfg["IPV6_DEFAULTGW"] = route["gateway"]
-                            route_cfg.has_set_default_ipv6 = True
-                        else:
-                            iface_cfg["GATEWAY"] = route["gateway"]
-                            route_cfg.has_set_default_ipv4 = True
-                    if "metric" in route:
-                        if flavor == "rhel":
-                            if subnet_is_ipv6(subnet):
-                                iface_cfg["IPV6_ROUTE_METRIC"] = route[
-                                    "metric"
-                                ]
-                            else:
-                                iface_cfg["IPV4_ROUTE_METRIC"] = route[
-                                    "metric"
-                                ]
-                        else:
-                            iface_cfg["METRIC"] = route["metric"]
-
-                else:
-                    # add default routes only to ifcfg files, not
-                    # to route-* or route6-*
-                    for old_key, new_name in [
-                        ("gateway", "GATEWAY"),
-                        ("metric", "METRIC"),
-                        ("prefix", "PREFIX"),
-                        ("netmask", "NETMASK"),
-                        ("network", "ADDRESS"),
-                    ]:
-                        if old_key in route:
-                            new_key = f"{new_name}{route_cfg.last_idx}"
-                            route_cfg[new_key] = route[old_key]
-                    route_cfg.last_idx += 1
+    @classmethod
+    def _render_global_routes(cls, network_state, iface_contents, flavor):
+        # TODO(rjschwei): route configuration on SUSE distro happens via
+        # ifroute-* files, see lp#1812117. SUSE currently carries a local
+        # patch in their package.
+        if flavor == "suse" or not iface_contents:
+            return
+        # v1 global routes are not associated with an interface. Attach them
+        # to the first configured interface so they are applied when it comes
+        # up.
+        iface_cfg = next(iter(iface_contents.values()))
+        route_cfg = iface_cfg.routes
+        for route in network_state.iter_routes():
+            is_ipv6 = is_ipv6_address(route["gateway"])
+            cls._render_route(
+                iface_cfg,
+                route_cfg,
+                route,
+                is_ipv6=is_ipv6,
+                is_ipv6_subnet=is_ipv6,
+                subnet_ipv4=not is_ipv6,
+                subnet_ipv6=is_ipv6,
+                is_dynamic_subnet=False,
+                flavor=flavor,
+            )
 
     @classmethod
     def _render_bonding_opts(cls, iface_cfg, iface, flavor):
@@ -1055,6 +1109,7 @@ class Renderer(renderer.Renderer):
         cls._render_vlan_interfaces(network_state, iface_contents, flavor)
         cls._render_bridge_interfaces(network_state, iface_contents, flavor)
         cls._render_ib_interfaces(network_state, iface_contents, flavor)
+        cls._render_global_routes(network_state, iface_contents, flavor)
         contents = {}
         for _, iface_cfg in iface_contents.items():
             if iface_cfg or iface_cfg.children:
@@ -1067,7 +1122,10 @@ class Renderer(renderer.Renderer):
                     [iface_cfg.routes.path_ipv4, iface_cfg.routes.path_ipv6],
                     ["ipv4", "ipv6"],
                 ):
-                    if cpath not in contents:
+                    if (
+                        cpath not in contents
+                        and iface_cfg.routes.has_routes(proto)
+                    ):
                         contents[cpath] = iface_cfg.routes.to_string(proto)
         return contents
 

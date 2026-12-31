@@ -2287,6 +2287,89 @@ USERCTL=no
             not in caplog.text
         )
 
+    def test_v1_global_routes(self):
+        network_config = {
+            "version": 1,
+            "config": [
+                {
+                    "type": "physical",
+                    "name": "interface0",
+                    "mac_address": "52:54:00:12:34:00",
+                    "subnets": [
+                        {
+                            "type": "static",
+                            "address": "172.23.31.42/26",
+                            "gateway": "172.23.31.2",
+                        }
+                    ],
+                },
+                {
+                    "type": "route",
+                    "id": 4,
+                    "metric": 0,
+                    "destination": "10.0.0.0/12",
+                    "gateway": "172.23.31.1",
+                },
+                {
+                    "type": "route",
+                    "id": 5,
+                    "metric": 0,
+                    "destination": "192.168.0.0/16",
+                    "gateway": "172.23.31.1",
+                },
+                {
+                    "type": "route",
+                    "id": 6,
+                    "metric": 1,
+                    "destination": "10.200.0.0/16",
+                    "gateway": "172.23.31.1",
+                },
+                {
+                    "type": "route",
+                    "id": 7,
+                    "metric": 2,
+                    "destination": "2001:db8:1::/64",
+                    "gateway": "2001:db8::1",
+                },
+            ],
+        }
+        found = self._render_and_read(network_config=network_config)
+        expected = {
+            "ifcfg-interface0": textwrap.dedent("""\
+                BOOTPROTO=none
+                DEFROUTE=yes
+                DEVICE=interface0
+                GATEWAY=172.23.31.2
+                HWADDR=52:54:00:12:34:00
+                IPADDR=172.23.31.42
+                NETMASK=255.255.255.192
+                ONBOOT=yes
+                TYPE=Ethernet
+                USERCTL=no
+                """),
+            "route-interface0": textwrap.dedent("""\
+                ADDRESS0=10.0.0.0
+                GATEWAY0=172.23.31.1
+                NETMASK0=255.240.0.0
+                METRIC0=0
+                ADDRESS1=192.168.0.0
+                GATEWAY1=172.23.31.1
+                NETMASK1=255.255.0.0
+                METRIC1=0
+                ADDRESS2=10.200.0.0
+                GATEWAY2=172.23.31.1
+                NETMASK2=255.255.0.0
+                METRIC2=1
+                """),
+            "route6-interface0": textwrap.dedent("""\
+                # Created by cloud-init automatically, do not edit.
+                #
+                2001:db8:1::/64 via 2001:db8::1 metric 2 dev interface0
+                """),
+        }
+        self._compare_files_to_expected(expected, found)
+        self._assert_headers(found)
+
     @pytest.mark.parametrize(
         "yaml_file,network_config",
         [
