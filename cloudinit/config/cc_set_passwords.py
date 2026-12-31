@@ -58,7 +58,10 @@ def _restart_ssh_daemon(distro: Distro, service: str, *extra_args: str):
 
 
 def handle_ssh_pwauth(pw_auth, distro: Distro):
-    """Apply sshd PasswordAuthentication changes.
+    """Apply sshd authentication changes.
+
+    When password authentication is disabled, also disable keyboard-interactive
+    authentication so that PAM-based password prompts are not left enabled.
 
     @param pw_auth: config setting from 'pw_auth'.
                     Best given as True, False, or "unchanged".
@@ -87,9 +90,16 @@ def handle_ssh_pwauth(pw_auth, distro: Distro):
             LOG.warning("%s Unrecognized value: ssh_pwauth=%s", bmsg, pw_auth)
         return
 
-    updated = update_ssh_config({cfg_name: cfg_val})
+    updates = {cfg_name: cfg_val}
+    if cfg_val == "no":
+        updates["KbdInteractiveAuthentication"] = "no"
+
+    updated = update_ssh_config(updates)
     if not updated:
-        LOG.debug("No need to restart SSH service, %s not updated.", cfg_name)
+        LOG.debug(
+            "No need to restart SSH service, %s not updated.",
+            ", ".join(updates),
+        )
         return
 
     if distro.uses_systemd():
