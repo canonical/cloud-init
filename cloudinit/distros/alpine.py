@@ -268,9 +268,9 @@ class Distro(distros.Distro):
         if system:
             adduser_cmd.append("-S")
 
-        # Don't create the home directory no_create_home is True or if the
-        # user is a system user.
-        if no_create_home or system:
+        # Don't create the home directory if no_create_home is True or if the
+        # user is a system user without an explicitly requested home directory.
+        if no_create_home or (system and not kwargs.get("homedir")):
             adduser_cmd.append("-H")
 
         # Busybox's 'adduser' puts username at end of command

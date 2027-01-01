@@ -50,6 +50,56 @@ class TestAlpineBusyboxUserGroup:
 
         assert contents == expected
 
+    @pytest.mark.parametrize(
+        "extra_kwargs,expected_cmd",
+        [
+            (
+                {"system": True, "homedir": "/home/me2"},
+                ["adduser", "-D", "-h", "/home/me2", "-S", "me2"],
+            ),
+            (
+                {"system": True},
+                ["adduser", "-D", "-S", "-H", "me2"],
+            ),
+            (
+                {
+                    "system": True,
+                    "homedir": "/home/me2",
+                    "no_create_home": True,
+                },
+                [
+                    "adduser",
+                    "-D",
+                    "-h",
+                    "/home/me2",
+                    "-S",
+                    "-H",
+                    "me2",
+                ],
+            ),
+        ],
+    )
+    @pytest.mark.usefixtures("fake_filesystem")
+    @mock.patch("cloudinit.distros.alpine.subp.subp")
+    @mock.patch("cloudinit.distros.subp.which", return_value=False)
+    def test_busybox_add_user_system_homedir(
+        self, m_which, m_subp, tmpdir, extra_kwargs, expected_cmd
+    ):
+        distro = distros.fetch("alpine")("alpine", {}, None)
+
+        shadow_file = tmpdir.join("/etc/shadow")
+        shadow_file.dirpath().mkdir()
+
+        user = "me2"
+        shadow_file.write(
+            "root::19848:0:::::\n" + user + ":!:19848:0:99999:7:::\n"
+        )
+        distro.shadow_fn = shadow_file
+
+        distro.add_user(user, groups=[], lock_passwd=True, **extra_kwargs)
+
+        m_subp.assert_called_with(expected_cmd, logstring=expected_cmd)
+
 
 class TestAlpineShadowUserGroup:
     distro = distros.fetch("alpine")("alpine", {}, None)

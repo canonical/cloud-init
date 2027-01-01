@@ -56,7 +56,8 @@ users:
 #   expiredate: Date on which the user's account will be disabled.
 #   gecos: The user name's real name, i.e. "Bob B. Smith"
 #   homedir: Optional. Set to the local path you want to use. Defaults to
-#           /home/<username>
+#           /home/<username>. To set the path without creating the directory,
+#           such as /nonexistent for a system user, also set no_create_home.
 #   primary_group: define the primary group. Defaults to a new group created
 #           named after the user.
 #   groups:  Optional. Additional groups to add the user to. Defaults to none
@@ -115,7 +116,7 @@ users:
 #               cloud-init does not parse/check the syntax of the sudo
 #               directive.
 #   system: Create the user as a system user. The home directory is not
-#           created unless homedir is specified.
+#           created unless homedir is specified and no_create_home is not set.
 #   snapuser: Create a Snappy (Ubuntu-Core) user via the snap create-user
 #             command available on Ubuntu systems.  If the user has an account
 #             on the Ubuntu SSO, specifying the email will allow snap to
