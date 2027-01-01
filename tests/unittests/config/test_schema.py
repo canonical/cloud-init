@@ -1214,7 +1214,7 @@ class TestMain:
                 "network-config",
                 (
                     b"network: {'version': 2, 'ethernets':"
-                    b" {'eth0': {'dhcp': true}}}"
+                    b" {'eth0': {'dhcp4': true}}}"
                 ),
                 "Valid schema",
             ),
@@ -1651,6 +1651,27 @@ VALID_BOND_CONFIG = {
 @skipUnlessJsonSchema()
 class TestNetworkSchema:
     net_schema = get_schema(schema_type=SchemaType.NETWORK_CONFIG)
+
+    def test_v2_device_schemas_allow_shared_properties(self):
+        # additionalProperties only sees keys declared alongside it, even
+        # when the shared property types are validated through allOf.
+        definitions = self.net_schema["$defs"]
+        shared = definitions["mapping"]["properties"]
+        for name, definition in definitions.items():
+            if name.startswith("mapping_"):
+                assert shared.keys() <= definition["properties"].keys(), name
+
+    @pytest.mark.parametrize("kind", ["ethernets", "bonds", "bridges", "vlans"])
+    def test_v2_unknown_device_property(self, kind, mocker):
+        mocker.patch("cloudinit.net.netplan.available", return_value=False)
+        mocker.patch(f"{M_PATH}LIBNETPLAN_AVAILABLE", False)
+        config = {"version": 2, kind: {"dev0": {"somekey": "somevalue"}}}
+        with pytest.raises(SchemaValidationError, match="somekey"):
+            validate_cloudconfig_schema(
+                config={"network": config},
+                schema_type=SchemaType.NETWORK_CONFIG_V2,
+                strict=True,
+            )
 
     @pytest.mark.parametrize(
         "src_config, schema_type_version, expectation, log",

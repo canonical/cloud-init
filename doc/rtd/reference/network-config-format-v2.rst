@@ -24,6 +24,9 @@ format.
    this document, or you will see network configuration failures on
    non-netplan systems.
 
+On systems without Netplan, the built-in schema validator reports unknown
+properties in Ethernet, bond, bridge, and VLAN definitions.
+
 Version 2 configuration format
 ==============================
 

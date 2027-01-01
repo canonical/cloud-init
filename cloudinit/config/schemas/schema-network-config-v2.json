@@ -160,7 +160,23 @@
           "$ref": "#/$defs/mapping"
         }
       ],
+      "additionalProperties": false,
       "properties": {
+        "renderer": {},
+        "dhcp4": {},
+        "dhcp6": {},
+        "dhcp4-overrides": {},
+        "dhcp6-overrides": {},
+        "addresses": {},
+        "gateway4": {},
+        "gateway6": {},
+        "optional": {},
+        "mtu": {},
+        "nameservers": {},
+        "routes": {},
+        "accept-ra": {
+          "type": "boolean"
+        },
         "match": {
           "type": "object",
           "description": "This selects a subset of available physical devices by various hardware properties. The following configuration will then apply to all matching devices, as soon as they appear. All specified properties must match.",
@@ -196,7 +212,23 @@
           "$ref": "#/$defs/mapping"
         }
       ],
+      "additionalProperties": false,
       "properties": {
+        "renderer": {},
+        "dhcp4": {},
+        "dhcp6": {},
+        "dhcp4-overrides": {},
+        "dhcp6-overrides": {},
+        "addresses": {},
+        "gateway4": {},
+        "gateway6": {},
+        "optional": {},
+        "mtu": {},
+        "nameservers": {},
+        "routes": {},
+        "macaddress": {
+          "type": "string"
+        },
         "interfaces": {
           "type": "array",
           "description": "All devices matching this ID list will be added to the bond.",
@@ -338,7 +370,23 @@
           "$ref": "#/$defs/mapping"
         }
       ],
+      "additionalProperties": false,
       "properties": {
+        "renderer": {},
+        "dhcp4": {},
+        "dhcp6": {},
+        "dhcp4-overrides": {},
+        "dhcp6-overrides": {},
+        "addresses": {},
+        "gateway4": {},
+        "gateway6": {},
+        "optional": {},
+        "mtu": {},
+        "nameservers": {},
+        "routes": {},
+        "macaddress": {
+          "type": "string"
+        },
         "interfaces": {
           "type": "array",
           "description": "All devices matching this ID list will be added to the bridge.",
@@ -388,7 +436,23 @@
           "$ref": "#/$defs/mapping"
         }
       ],
+      "additionalProperties": false,
       "properties": {
+        "renderer": {},
+        "dhcp4": {},
+        "dhcp6": {},
+        "dhcp4-overrides": {},
+        "dhcp6-overrides": {},
+        "addresses": {},
+        "gateway4": {},
+        "gateway6": {},
+        "optional": {},
+        "mtu": {},
+        "nameservers": {},
+        "routes": {},
+        "macaddress": {
+          "type": "string"
+        },
         "id": {
           "type": "integer",
           "description": "VLAN ID, a number between 0 and 4094."
