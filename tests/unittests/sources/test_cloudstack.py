@@ -554,6 +554,16 @@ class TestGetVrAddress:
         )
 
 
+class TestDataSourceCloudStack:
+    @mock.patch(MOD_PATH + ".get_vr_address", side_effect=NoDHCPLeaseError)
+    def test_get_data_no_dhcp_lease_without_ephemeral_dhcp(
+        self, m_get_vr_address, cloudstack_ds, caplog
+    ):
+        """A missing DHCP lease logs a warning without an unbound NIC."""
+        assert cloudstack_ds._get_data() is False
+        assert "Unable to obtain a DHCP lease on None" in caplog.text
+
+
 @pytest.mark.usefixtures("dhclient_exists")
 @mock.patch(MOD_PATH + ".dmi.read_dmi_data", return_value=CLOUD_STACK_DMI_NAME)
 class TestCloudStackPasswordFetching:
