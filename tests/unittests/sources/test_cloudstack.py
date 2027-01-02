@@ -553,6 +553,42 @@ class TestGetVrAddress:
             "dhcp_server_identifier"
         )
 
+    def test_get_vr_addr_falls_back_to_gateway_on_no_dhcp_lease(
+        self,
+        m_nm_get_option_from_leases,
+        m_networkd_option_from_leases,
+        m_get_data_server,
+        mocker,
+        caplog,
+    ):
+        """Use default gateway when distro DHCP client has no lease."""
+        mocker.patch(MOD_PATH + ".get_data_server", return_value=None)
+        mocker.patch(
+            MOD_PATH + ".dhcp.networkd_get_option_from_leases",
+            return_value=None,
+        )
+        mocker.patch(
+            MOD_PATH + ".dhcp.IscDhclient.get_key_from_latest_lease",
+            return_value=None,
+        )
+        mocker.patch(
+            MOD_PATH + ".dhcp.network_manager_get_option_from_leases",
+            return_value=None,
+        )
+        mocker.patch(
+            MOD_PATH + ".get_default_gateway",
+            return_value="10.1.37.200",
+        )
+        distro = MockDistro()
+        distro._client = mock.Mock(client_name="dhcpcd")
+        distro._client.get_newest_lease.side_effect = NoDHCPLeaseError
+
+        assert "10.1.37.200" == get_vr_address(distro)
+        assert "No DHCP found, using default gateway" in caplog.text
+        distro._client.get_newest_lease.assert_called_once_with(
+            distro.fallback_interface
+        )
+
 
 @pytest.mark.usefixtures("dhclient_exists")
 @mock.patch(MOD_PATH + ".dmi.read_dmi_data", return_value=CLOUD_STACK_DMI_NAME)
