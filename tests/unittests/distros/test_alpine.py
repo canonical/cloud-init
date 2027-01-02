@@ -5,6 +5,7 @@ from unittest import mock
 import pytest
 
 from cloudinit import distros, util
+from cloudinit.config.cc_keys_to_console import _get_helper_tool_path
 
 
 class TestAlpineBusyboxUserGroup:
@@ -76,4 +77,13 @@ class TestAlpineShadowUserGroup:
 
         m_subp.assert_called_with(
             ["useradd", user, "-m"], logstring=["useradd", user, "-m"]
+        )
+
+
+class TestAlpineHelperPaths:
+    def test_helper_tool_path_uses_libexec(self):
+        distro = distros.fetch("alpine")("alpine", {}, None)
+        assert (
+            "/usr/libexec/cloud-init/write-ssh-key-fingerprints"
+            == _get_helper_tool_path(distro)
         )
